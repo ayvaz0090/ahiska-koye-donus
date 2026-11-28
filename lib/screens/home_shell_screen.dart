@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import '../game/isometric_village_game.dart';
@@ -15,12 +16,21 @@ class HomeShellScreen extends StatefulWidget {
 }
 
 class _HomeShellScreenState extends State<HomeShellScreen> {
+  static const List<(String, String)> _radioTracks = [
+    ('Ahıska Babam', 'audio/ahiska_babam.mp3'),
+    ('Ahıska Ceyranım', 'audio/ahiska_ceyranim.mp3'),
+    ('Ahıska Oyun Havası', 'audio/ahiska_oyun_havasi.mp3'),
+  ];
+
   late final IsometricVillageGame _game;
   final TextEditingController _chatCtrl = TextEditingController();
+  final AudioPlayer _radioPlayer = AudioPlayer();
 
   bool _chatOpen = false;
   bool _truckBarOpen = false;
   bool _emoteBarOpen = false;
+  bool _radioPlaying = false;
+  int _radioIdx = 0;
 
   GameState get gs => widget.gameState;
 
@@ -32,12 +42,37 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
       onZoneTapped: _handleZoneTap,
       onCharacterTapped: _handleCharacterTap,
     );
+    _radioPlayer.setReleaseMode(ReleaseMode.loop);
   }
 
   @override
   void dispose() {
     _chatCtrl.dispose();
+    _radioPlayer.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleRadio() async {
+    try {
+      if (_radioPlaying) {
+        await _radioPlayer.pause();
+        setState(() => _radioPlaying = false);
+      } else {
+        await _radioPlayer.play(AssetSource(_radioTracks[_radioIdx].$2));
+        setState(() => _radioPlaying = true);
+      }
+    } catch (_) {
+      // Ignore audio errors on headless/restricted browsers
+    }
+  }
+
+  Future<void> _nextRadioTrack() async {
+    setState(() => _radioIdx = (_radioIdx + 1) % _radioTracks.length);
+    if (_radioPlaying) {
+      try {
+        await _radioPlayer.play(AssetSource(_radioTracks[_radioIdx].$2));
+      } catch (_) {}
+    }
   }
 
   void _handleCharacterTap() {
@@ -104,18 +139,36 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
                 child: GameWidget(game: _game),
               ),
 
-              // 2. Top-Left Profile Pill
+              // 2. Top-Left Profile Pill + Live Guided Quest Tracker
               Positioned(
                 top: MediaQuery.of(context).padding.top + 10,
                 left: 12,
-                child: _buildProfilePill(),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildProfilePill(),
+                    if (gs.activeQuest != null) ...[
+                      const SizedBox(height: 6),
+                      _buildActiveQuestPill(gs.activeQuest!),
+                    ],
+                  ],
+                ),
               ),
 
-              // 3. Top-Right Resource Strip
+              // 3. Top-Right Resource Strip + Ahıska Radio Pill
               Positioned(
                 top: MediaQuery.of(context).padding.top + 10,
                 right: 12,
-                child: _buildResourceStrip(),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildResourceStrip(),
+                    const SizedBox(height: 6),
+                    _buildRadioPill(),
+                  ],
+                ),
               ),
 
               // 4. Subtle Toast Banner (max 1-2 lines)
@@ -317,6 +370,73 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
     );
   }
 
+  Widget _buildActiveQuestPill(VillageQuest q) {
+    final cur = gs.questProgress(q).clamp(0, q.target);
+    final ready = gs.isQuestReady(q);
+    return GestureDetector(
+      onTap: () {
+        if (ready) {
+          gs.claimQuest(q.id);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('${q.icon} ${q.title}: ${q.hint}'),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+      },
+      child: _FrostedPill(
+        borderRadius: 16,
+        borderColor: ready ? const Color(0xFF62E693) : const Color(0x99E5B454),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(q.icon, style: const TextStyle(fontSize: 15)),
+            const SizedBox(width: 7),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  q.title,
+                  style: const TextStyle(
+                    color: Color(0xFFFFF3DC),
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  ready ? 'Ödülü Al: +${q.akceReward} 🪙 +${q.xpReward} XP' : 'İlerleme: $cur / ${q.target}',
+                  style: TextStyle(
+                    color: ready ? const Color(0xFF9BF0AE) : const Color(0xFFD9BE95),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            if (ready) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF2B7A4B),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text(
+                  'AL',
+                  style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildResourceStrip() {
     return _FrostedPill(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -331,6 +451,43 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
           _resChip('🌾', gs.res(ResourceType.wheat), const Color(0xFFF7DA7A)),
           _resChip('🍯', gs.res(ResourceType.honey), const Color(0xFFFFBE55)),
           _resChip('⚡', gs.energy.round(), const Color(0xFF8EF0A4)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRadioPill() {
+    final trackTitle = _radioTracks[_radioIdx].$1;
+    return _FrostedPill(
+      borderRadius: 16,
+      borderColor: _radioPlaying ? const Color(0xFF62E693) : const Color(0x99E5B454),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          GestureDetector(
+            onTap: _toggleRadio,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(_radioPlaying ? '🔊' : '📻', style: const TextStyle(fontSize: 14)),
+                const SizedBox(width: 6),
+                Text(
+                  _radioPlaying ? trackTitle : 'Ahıska Radyosu',
+                  style: TextStyle(
+                    color: _radioPlaying ? const Color(0xFF9BF0AE) : const Color(0xFFFFF3DC),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          GestureDetector(
+            onTap: _nextRadioTrack,
+            child: const Icon(Icons.skip_next_rounded, color: Color(0xFFE5B454), size: 18),
+          ),
         ],
       ),
     );

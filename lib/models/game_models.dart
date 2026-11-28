@@ -596,3 +596,139 @@ const List<StoryScene> kStoryScenes = [
     assetPath: 'assets/pixar3d/station_1944.webp',
   ),
 ];
+
+/// Guided prerequisite quest chain (inspired by Hay Day & open-source village builders).
+enum QuestGoalType {
+  harvestCount,
+  craftBread,
+  fulfillOrders,
+  catchFish,
+  buildingLevel,
+  truckStage,
+  playerLevel,
+}
+
+class VillageQuest {
+  final String id;
+  final String icon;
+  final String title;
+  final String hint;
+  final QuestGoalType goalType;
+  final int target;
+  final BuildingType? targetBuilding;
+  final int akceReward;
+  final int xpReward;
+
+  const VillageQuest({
+    required this.id,
+    required this.icon,
+    required this.title,
+    required this.hint,
+    required this.goalType,
+    required this.target,
+    this.targetBuilding,
+    required this.akceReward,
+    required this.xpReward,
+  });
+}
+
+const List<VillageQuest> kVillageQuests = [
+  VillageQuest(
+    id: 'q1_first_harvest',
+    icon: '🌾',
+    title: 'İlk Hasadını Topla',
+    hint: 'Tarlaya dokunup tohum ek, olgunlaşınca biç',
+    goalType: QuestGoalType.harvestCount,
+    target: 1,
+    akceReward: 85,
+    xpReward: 40,
+  ),
+  VillageQuest(
+    id: 'q2_bake_bread',
+    icon: '🍞',
+    title: 'Ahıska Ekmeği Pişir',
+    hint: 'Sipariş & Fırın menüsünden 1 Ahıska Ekmeği pişir',
+    goalType: QuestGoalType.craftBread,
+    target: 1,
+    akceReward: 110,
+    xpReward: 55,
+  ),
+  VillageQuest(
+    id: 'q3_first_order',
+    icon: '📋',
+    title: 'Komşu Siparişini Teslim Et',
+    hint: 'Komşu Siparişleri sekmesinden 1 sipariş teslim et',
+    goalType: QuestGoalType.fulfillOrders,
+    target: 1,
+    akceReward: 130,
+    xpReward: 65,
+  ),
+  VillageQuest(
+    id: 'q4_catch_fish',
+    icon: '🐟',
+    title: 'Nehirde Alabalık Tut',
+    hint: 'Sol alt köprüdeki balıkçılık iskelesine dokun',
+    goalType: QuestGoalType.catchFish,
+    target: 2,
+    akceReward: 140,
+    xpReward: 70,
+  ),
+  VillageQuest(
+    id: 'q5_farm_lv2',
+    icon: '🏗️',
+    title: 'Tarlayı Sv.2 Yap',
+    hint: 'Yapılar menüsünden Tarla & Bahçeyi yükselt',
+    goalType: QuestGoalType.buildingLevel,
+    target: 2,
+    targetBuilding: BuildingType.farm,
+    akceReward: 180,
+    xpReward: 90,
+  ),
+  VillageQuest(
+    id: 'q6_mine_lv2',
+    icon: '⛏️',
+    title: 'Maden Ocağını Sv.2 Yap',
+    hint: 'Kamyonet dingili için Maden Ocağını Sv.2\'ye çıkar',
+    goalType: QuestGoalType.buildingLevel,
+    target: 2,
+    targetBuilding: BuildingType.mine,
+    akceReward: 220,
+    xpReward: 110,
+  ),
+  VillageQuest(
+    id: 'q7_truck_stage1',
+    icon: '🛻',
+    title: 'Kamyonetin 1. Aşamasını Onar',
+    hint: 'Hangar önündeki 1944 kamyonetine dokun ve onar',
+    goalType: QuestGoalType.truckStage,
+    target: 1,
+    akceReward: 320,
+    xpReward: 150,
+  ),
+  VillageQuest(
+    id: 'q8_level_5',
+    icon: '⭐',
+    title: 'Köy Lideri: Seviye 5',
+    hint: 'Üretim, fırın ve siparişlerle Seviye 5\'e ulaş',
+    goalType: QuestGoalType.playerLevel,
+    target: 5,
+    akceReward: 450,
+    xpReward: 200,
+  ),
+];
+
+/// World-space floating reward text rendered in Flame above tapped zones.
+class FloatingRewardEvent {
+  final String text;
+  final double u;
+  final double v;
+  final DateTime createdAt;
+
+  const FloatingRewardEvent({
+    required this.text,
+    required this.u,
+    required this.v,
+    required this.createdAt,
+  });
+}
+

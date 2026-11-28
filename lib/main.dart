@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'screens/home_shell_screen.dart';
 import 'screens/onboarding_screen.dart';
@@ -11,8 +12,13 @@ void main() {
 
 class AhiskaApp extends StatefulWidget {
   final bool startTicker;
+  final bool enablePersistence;
 
-  const AhiskaApp({super.key, this.startTicker = true});
+  const AhiskaApp({
+    super.key,
+    this.startTicker = true,
+    this.enablePersistence = true,
+  });
 
   @override
   State<AhiskaApp> createState() => _AhiskaAppState();
@@ -24,7 +30,13 @@ class _AhiskaAppState extends State<AhiskaApp> {
   @override
   void initState() {
     super.initState();
-    _gameState = GameState(startTicker: widget.startTicker);
+    _gameState = GameState(
+      startTicker: widget.startTicker,
+      enablePersistence: widget.enablePersistence,
+    );
+    if (widget.enablePersistence) {
+      unawaited(_gameState.loadFromStorage());
+    }
   }
 
   @override

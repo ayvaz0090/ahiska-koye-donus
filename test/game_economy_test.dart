@@ -119,5 +119,50 @@ void main() {
       gs.addXp(250000);
       expect(gs.level, 20);
     });
+
+    test('prerequisite quest chain tracks progress, claims rewards, and advances', () {
+      final gs = GameState(startTicker: false);
+      final t0 = DateTime(2026, 1, 1, 12, 0, 0);
+      expect(gs.activeQuest?.id, 'q1_first_harvest');
+      expect(gs.isQuestReady(gs.activeQuest!), isFalse);
+
+      gs.interactFarm(nowOverride: t0);
+      gs.tick(t0.add(const Duration(seconds: 12)));
+      gs.interactFarm(nowOverride: t0.add(const Duration(seconds: 13)));
+
+      expect(gs.isQuestReady(gs.activeQuest!), isTrue);
+      expect(gs.floatingEvents, isNotEmpty);
+
+      final akceBefore = gs.res(ResourceType.akce);
+      expect(gs.claimQuest('q1_first_harvest'), isTrue);
+      expect(gs.res(ResourceType.akce), greaterThan(akceBefore));
+      expect(gs.activeQuest?.id, 'q2_bake_bread');
+    });
+
+    test('JSON persistence saves full state and catches up offline timers on load', () {
+      final gs1 = GameState(startTicker: false);
+      final t0 = DateTime(2026, 1, 1, 12, 0, 0);
+      gs1.completeOnboarding(
+        name: 'Tamer',
+        nick: 'Kara Bıyık',
+        selectedVillage: 'Vale',
+        selectedRegion: ExileRegion.kazakistan,
+        selectedGender: Gender.erkek,
+        selectedStyle: 8,
+      );
+      gs1.interactFarm(nowOverride: t0);
+      gs1.startBuildingUpgrade(BuildingType.farm, nowOverride: t0);
+
+      final saved = gs1.toJson();
+
+      final gs2 = GameState(startTicker: false);
+      gs2.loadFromJson(saved, nowOverride: t0.add(const Duration(minutes: 2)));
+
+      expect(gs2.onboardingCompleted, isTrue);
+      expect(gs2.playerName, 'Tamer');
+      expect(gs2.village, 'Vale');
+      expect(gs2.farmSlot.status, ProdStatus.ready); // Caught up offline!
+      expect(gs2.buildingLevel(BuildingType.farm), 2); // Construction finished offline!
+    });
   });
 }

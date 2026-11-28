@@ -1,10 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/game_models.dart';
 
 class GameState extends ChangeNotifier {
+  static const String _storageKey = 'ahiska_koye_donus_save_v1';
+
   final Random _rng = Random();
+  final bool enablePersistence;
   Timer? _ticker;
 
   // Player & Character Identity (100% locked once chosen — never swaps!)
@@ -25,6 +30,12 @@ class GameState extends ChangeNotifier {
   bool campfireLit = true;
   int totalHarvests = 0;
   int totalOrdersCompleted = 0;
+  int totalBreadCrafted = 0;
+  int totalFishCaught = 0;
+  final Set<String> claimedQuestIds = {};
+
+  // World-space floating "+12 🌾 +24 XP" popups rendered in Flame
+  final List<FloatingRewardEvent> floatingEvents = [];
 
   // Inventory / Depot Resources
   final Map<ResourceType, int> resources = {
@@ -115,10 +126,24 @@ class GameState extends ChangeNotifier {
   // Smooth spatial emptying animation end-timestamps (used by Flame renderer)
   final Map<BuildingType, DateTime> emptyingUntil = {};
 
-  GameState({bool startTicker = true}) {
+  GameState({bool startTicker = true, this.enablePersistence = false}) {
     _refillOrders();
     if (startTicker) {
       _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) => tick(DateTime.now()));
+    }
+  }
+
+  void spawnFloatingReward(String text, double u, double v, {DateTime? nowOverride}) {
+    final now = nowOverride ?? DateTime.now();
+    floatingEvents.add(FloatingRewardEvent(text: text, u: u, v: v, createdAt: now));
+    if (floatingEvents.length > 16) {
+      floatingEvents.removeRange(0, floatingEvents.length - 16);
+    }
+  }
+
+  void _scheduleSave() {
+    if (enablePersistence) {
+      unawaited(saveToStorage());
     }
   }
 
@@ -181,6 +206,7 @@ class GameState extends ChangeNotifier {
     gender = selectedGender;
     styleIndex = selectedStyle.clamp(0, 19);
     onboardingCompleted = true;
+    _scheduleSave();
     notifyListeners();
   }
 
@@ -251,11 +277,14 @@ class GameState extends ChangeNotifier {
     if (activeCraft != null && craftReadyAt != null && !now.isBefore(craftReadyAt!)) {
       final rec = activeCraft!;
       _addResource(rec.output, rec.outputQty);
+      if (rec.output == ResourceType.bread) totalBreadCrafted += rec.outputQty;
       addXp(rec.xpReward);
+      spawnFloatingReward('+${rec.outputQty} ${rec.output.icon}  +${rec.xpReward} XP', 0.485, 0.215, nowOverride: now);
       _notifyToast('${rec.output.icon} ${rec.output.label} pişti (+${rec.outputQty})!');
       activeCraft = null;
       craftStartedAt = null;
       craftReadyAt = null;
+      _scheduleSave();
       changed = true;
     }
 
@@ -265,8 +294,11 @@ class GameState extends ChangeNotifier {
       completedTruckStages = min(kTruckStages.length, completedTruckStages + 1);
       truckRepairStart = null;
       truckRepairEnd = null;
-      addXp(95 + completedTruckStages * 25);
+      final xpGain = 95 + completedTruckStages * 25;
+      addXp(xpGain);
+      spawnFloatingReward('🛻 %$truckPercent  +$xpGain XP', 0.468, 0.870, nowOverride: now);
       _notifyToast('🛻 ${stage?.name ?? "Kamyonet"} tamamlandı! (%$truckPercent)');
+      _scheduleSave();
       changed = true;
     }
 
@@ -276,12 +308,13 @@ class GameState extends ChangeNotifier {
       changed = true;
     }
 
-    // Clear expired speech bubble
+    // Clear expired speech bubble & floating reward events
     if (speechBubbleUntil != null && !now.isBefore(speechBubbleUntil!)) {
       speechBubbleText = null;
       speechBubbleUntil = null;
       changed = true;
     }
+    floatingEvents.removeWhere((e) => now.difference(e.createdAt).inMilliseconds > 1700);
 
     if (changed) notifyListeners();
   }
@@ -297,6 +330,7 @@ class GameState extends ChangeNotifier {
       return;
     }
     selectedSeed = crop;
+    _scheduleSave();
     notifyListeners();
   }
 
@@ -307,15 +341,18 @@ class GameState extends ChangeNotifier {
       final def = kCropDefs.firstWhere((c) => c.resource == cropType, orElse: () => kCropDefs.first);
       final lv = buildingLevel(BuildingType.farm);
       final gain = def.baseYield + (lv - 1) * 4;
+      final xpGain = def.xpReward + lv * 4;
       _addResource(cropType, gain);
       totalHarvests += 1;
       farmSlot.status = ProdStatus.idle;
       farmSlot.startedAt = null;
       farmSlot.readyAt = null;
       emptyingUntil[BuildingType.farm] = now.add(const Duration(milliseconds: 900));
-      addXp(def.xpReward + lv * 4);
+      addXp(xpGain);
+      spawnFloatingReward('+$gain ${cropType.icon}  +$xpGain XP', 0.175, 0.340, nowOverride: now);
       final msg = '+$gain ${cropType.icon} ${cropType.label} hasat edildi!';
       _notifyToast(msg);
+      _scheduleSave();
       notifyListeners();
       return msg;
     }
@@ -335,6 +372,7 @@ class GameState extends ChangeNotifier {
       farmSlot.status = ProdStatus.working;
       farmSlot.startedAt = now;
       farmSlot.readyAt = now.add(dur);
+      _scheduleSave();
       notifyListeners();
       return '${def.resource.label} ekildi';
     }
@@ -370,14 +408,23 @@ class GameState extends ChangeNotifier {
         BuildingType.apiary => 3 + lv * 2,
         _ => 5,
       };
+      final xpGain = 18 + lv * 5;
       _addResource(resType, gain);
       slot.status = ProdStatus.idle;
       slot.startedAt = null;
       slot.readyAt = null;
       emptyingUntil[b] = now.add(const Duration(milliseconds: 900));
-      addXp(18 + lv * 5);
+      addXp(xpGain);
+      final (u, v) = switch (b) {
+        BuildingType.wood => (0.845, 0.420),
+        BuildingType.mine => (0.765, 0.220),
+        BuildingType.apiary => (0.875, 0.785),
+        _ => (0.50, 0.50),
+      };
+      spawnFloatingReward('+$gain ${resType.icon}  +$xpGain XP', u, v, nowOverride: now);
       final msg = '+$gain ${resType.icon} ${resType.label} toplandı!';
       _notifyToast(msg);
+      _scheduleSave();
       notifyListeners();
       return msg;
     }
@@ -396,6 +443,7 @@ class GameState extends ChangeNotifier {
       slot.status = ProdStatus.working;
       slot.startedAt = now;
       slot.readyAt = now.add(Duration(seconds: durSec));
+      _scheduleSave();
       notifyListeners();
       return '${b.label} çalışıyor';
     }
@@ -403,7 +451,8 @@ class GameState extends ChangeNotifier {
     return 'Devam ediyor (${slot.remainingSeconds(now)} sn)';
   }
 
-  String catchFish() {
+  String catchFish({DateTime? nowOverride}) {
+    final now = nowOverride ?? DateTime.now();
     if (energy < 6) {
       const msg = 'Balık tutmak için enerjin az!';
       _notifyToast(msg);
@@ -413,9 +462,12 @@ class GameState extends ChangeNotifier {
     energy = max(0, energy - 6);
     final qty = 1 + (level >= 4 ? 1 : 0);
     _addResource(ResourceType.fish, qty);
+    totalFishCaught += qty;
     addXp(16);
+    spawnFloatingReward('+$qty 🐟  +16 XP', 0.185, 0.830, nowOverride: now);
     final msg = '+$qty 🐟 Nehir Alabalığı tutuldu!';
     _notifyToast(msg);
+    _scheduleSave();
     notifyListeners();
     return msg;
   }
@@ -628,6 +680,7 @@ class GameState extends ChangeNotifier {
     }
     equippedOutfitId = outfitId;
     _notifyToast('${def.name} giyildi!');
+    _scheduleSave();
     notifyListeners();
     return true;
   }
@@ -660,6 +713,281 @@ class GameState extends ChangeNotifier {
       confirmed: false,
     ));
     _notifyToast('$n Soy Ağacına eklendi!');
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // PREREQUISITE QUEST CHAIN (Hay Day / RPG Village Guide)
+  // ---------------------------------------------------------------------------
+  VillageQuest? get activeQuest {
+    for (final q in kVillageQuests) {
+      if (!claimedQuestIds.contains(q.id)) return q;
+    }
+    return null;
+  }
+
+  int questProgress(VillageQuest q) {
+    return switch (q.goalType) {
+      QuestGoalType.harvestCount => totalHarvests,
+      QuestGoalType.craftBread => totalBreadCrafted,
+      QuestGoalType.fulfillOrders => totalOrdersCompleted,
+      QuestGoalType.catchFish => totalFishCaught,
+      QuestGoalType.buildingLevel =>
+        q.targetBuilding != null ? buildingLevel(q.targetBuilding!) : 1,
+      QuestGoalType.truckStage => completedTruckStages,
+      QuestGoalType.playerLevel => level,
+    };
+  }
+
+  bool isQuestReady(VillageQuest q) =>
+      !claimedQuestIds.contains(q.id) && questProgress(q) >= q.target;
+
+  bool claimQuest(String questId) {
+    final q = kVillageQuests.where((e) => e.id == questId).firstOrNull;
+    if (q == null || !isQuestReady(q)) return false;
+    claimedQuestIds.add(q.id);
+    _addResource(ResourceType.akce, q.akceReward);
+    addXp(q.xpReward);
+    spawnFloatingReward('🎯 +${q.akceReward} 🪙  +${q.xpReward} XP', 0.485, 0.450);
+    _notifyToast('🎯 Görev tamamlandı! +${q.akceReward} 🪙 +${q.xpReward} XP');
+    _scheduleSave();
+    notifyListeners();
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // AUTO-SAVE & OFFLINE PROGRESSION (SharedPreferences JSON)
+  // ---------------------------------------------------------------------------
+  Map<String, dynamic> _encodeSlot(ProductionSlot s) => {
+        'status': s.status.name,
+        'startedAt': s.startedAt?.millisecondsSinceEpoch,
+        'readyAt': s.readyAt?.millisecondsSinceEpoch,
+        'activeCrop': s.activeCrop?.name,
+      };
+
+  void _decodeSlot(ProductionSlot s, Map<String, dynamic>? m) {
+    if (m == null) return;
+    s.status = ProdStatus.values.firstWhere(
+      (e) => e.name == m['status'],
+      orElse: () => s.status,
+    );
+    final st = m['startedAt'] as int?;
+    final rd = m['readyAt'] as int?;
+    s.startedAt = st != null ? DateTime.fromMillisecondsSinceEpoch(st) : null;
+    s.readyAt = rd != null ? DateTime.fromMillisecondsSinceEpoch(rd) : null;
+    final cropName = m['activeCrop'] as String?;
+    s.activeCrop = cropName != null
+        ? ResourceType.values.where((r) => r.name == cropName).firstOrNull
+        : null;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'playerName': playerName,
+        'nickname': nickname,
+        'village': village,
+        'region': region.name,
+        'gender': gender.name,
+        'styleIndex': styleIndex,
+        'equippedOutfitId': equippedOutfitId,
+        'ownedOutfits': ownedOutfits.toList(),
+        'onboardingCompleted': onboardingCompleted,
+        'level': level,
+        'xp': xp,
+        'energy': energy,
+        'totalHarvests': totalHarvests,
+        'totalOrdersCompleted': totalOrdersCompleted,
+        'totalBreadCrafted': totalBreadCrafted,
+        'totalFishCaught': totalFishCaught,
+        'claimedQuestIds': claimedQuestIds.toList(),
+        'selectedSeed': selectedSeed.name,
+        'completedTruckStages': completedTruckStages,
+        'truckRepairStart': truckRepairStart?.millisecondsSinceEpoch,
+        'truckRepairEnd': truckRepairEnd?.millisecondsSinceEpoch,
+        'resources': {for (final e in resources.entries) e.key.name: e.value},
+        'buildingLevels': {for (final e in buildingLevels.entries) e.key.name: e.value},
+        'farmSlot': _encodeSlot(farmSlot),
+        'woodSlot': _encodeSlot(woodSlot),
+        'mineSlot': _encodeSlot(mineSlot),
+        'apiarySlot': _encodeSlot(apiarySlot),
+        'constructions': constructions
+            .map((c) => {
+                  'building': c.building.name,
+                  'targetLevel': c.targetLevel,
+                  'startedAt': c.startedAt.millisecondsSinceEpoch,
+                  'finishesAt': c.finishesAt.millisecondsSinceEpoch,
+                })
+            .toList(),
+        'activeCraftId': activeCraft?.id,
+        'craftStartedAt': craftStartedAt?.millisecondsSinceEpoch,
+        'craftReadyAt': craftReadyAt?.millisecondsSinceEpoch,
+      };
+
+  void loadFromJson(Map<String, dynamic> data, {DateTime? nowOverride}) {
+    playerName = (data['playerName'] as String?) ?? playerName;
+    nickname = (data['nickname'] as String?) ?? nickname;
+    village = (data['village'] as String?) ?? village;
+    region = ExileRegion.values.firstWhere(
+      (e) => e.name == data['region'],
+      orElse: () => ExileRegion.kazakistan,
+    );
+    gender = Gender.values.firstWhere(
+      (e) => e.name == data['gender'],
+      orElse: () => Gender.erkek,
+    );
+    styleIndex = ((data['styleIndex'] as int?) ?? styleIndex).clamp(0, 19);
+    equippedOutfitId = (data['equippedOutfitId'] as String?) ?? 'base';
+    ownedOutfits
+      ..clear()
+      ..add('base')
+      ..addAll(((data['ownedOutfits'] as List?) ?? const []).whereType<String>());
+    onboardingCompleted = (data['onboardingCompleted'] as bool?) ?? false;
+
+    level = ((data['level'] as int?) ?? 1).clamp(1, 20);
+    xp = max(0, (data['xp'] as int?) ?? 0);
+    energy = ((data['energy'] as num?)?.toDouble() ?? 100.0).clamp(0.0, 100.0);
+    totalHarvests = (data['totalHarvests'] as int?) ?? 0;
+    totalOrdersCompleted = (data['totalOrdersCompleted'] as int?) ?? 0;
+    totalBreadCrafted = (data['totalBreadCrafted'] as int?) ?? 0;
+    totalFishCaught = (data['totalFishCaught'] as int?) ?? 0;
+    claimedQuestIds
+      ..clear()
+      ..addAll(((data['claimedQuestIds'] as List?) ?? const []).whereType<String>());
+    selectedSeed = ResourceType.values.firstWhere(
+      (r) => r.name == data['selectedSeed'],
+      orElse: () => ResourceType.wheat,
+    );
+    completedTruckStages = ((data['completedTruckStages'] as int?) ?? 0).clamp(0, kTruckStages.length);
+
+    final trStart = data['truckRepairStart'] as int?;
+    final trEnd = data['truckRepairEnd'] as int?;
+    truckRepairStart = trStart != null ? DateTime.fromMillisecondsSinceEpoch(trStart) : null;
+    truckRepairEnd = trEnd != null ? DateTime.fromMillisecondsSinceEpoch(trEnd) : null;
+
+    final resMap = data['resources'] as Map?;
+    if (resMap != null) {
+      for (final r in ResourceType.values) {
+        final v = resMap[r.name];
+        if (v is int) resources[r] = v;
+      }
+    }
+    final bMap = data['buildingLevels'] as Map?;
+    if (bMap != null) {
+      for (final b in BuildingType.values) {
+        final v = bMap[b.name];
+        if (v is int) buildingLevels[b] = v.clamp(1, 5);
+      }
+    }
+
+    _decodeSlot(farmSlot, data['farmSlot'] as Map<String, dynamic>?);
+    _decodeSlot(woodSlot, data['woodSlot'] as Map<String, dynamic>?);
+    _decodeSlot(mineSlot, data['mineSlot'] as Map<String, dynamic>?);
+    _decodeSlot(apiarySlot, data['apiarySlot'] as Map<String, dynamic>?);
+
+    constructions.clear();
+    final cList = data['constructions'] as List?;
+    if (cList != null) {
+      for (final item in cList.whereType<Map>()) {
+        final b = BuildingType.values.where((e) => e.name == item['building']).firstOrNull;
+        if (b != null) {
+          constructions.add(ActiveConstruction(
+            building: b,
+            targetLevel: (item['targetLevel'] as int?) ?? 2,
+            startedAt: DateTime.fromMillisecondsSinceEpoch((item['startedAt'] as int?) ?? 0),
+            finishesAt: DateTime.fromMillisecondsSinceEpoch((item['finishesAt'] as int?) ?? 0),
+          ));
+        }
+      }
+    }
+
+    final craftId = data['activeCraftId'] as String?;
+    activeCraft = craftId != null
+        ? kKitchenRecipes.where((r) => r.id == craftId).firstOrNull
+        : null;
+    final cs = data['craftStartedAt'] as int?;
+    final cr = data['craftReadyAt'] as int?;
+    craftStartedAt = cs != null ? DateTime.fromMillisecondsSinceEpoch(cs) : null;
+    craftReadyAt = cr != null ? DateTime.fromMillisecondsSinceEpoch(cr) : null;
+
+    // Catch up any offline timers (crops, oven, constructions, truck) immediately!
+    tick(nowOverride ?? DateTime.now());
+    notifyListeners();
+  }
+
+  Future<void> saveToStorage() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_storageKey, jsonEncode(toJson()));
+    } catch (_) {
+      // Ignore storage errors in restricted environments
+    }
+  }
+
+  Future<bool> loadFromStorage() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_storageKey);
+      if (raw == null || raw.isEmpty) return false;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        loadFromJson(decoded);
+        return true;
+      }
+    } catch (_) {
+      // Ignore corrupt/missing save
+    }
+    return false;
+  }
+
+  Future<void> resetProgress() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_storageKey);
+    } catch (_) {}
+    onboardingCompleted = false;
+    level = 1;
+    xp = 0;
+    energy = 100.0;
+    totalHarvests = 0;
+    totalOrdersCompleted = 0;
+    totalBreadCrafted = 0;
+    totalFishCaught = 0;
+    claimedQuestIds.clear();
+    completedTruckStages = 0;
+    truckRepairStart = null;
+    truckRepairEnd = null;
+    constructions.clear();
+    activeCraft = null;
+    craftStartedAt = null;
+    craftReadyAt = null;
+    equippedOutfitId = 'base';
+    ownedOutfits
+      ..clear()
+      ..add('base');
+    for (final b in BuildingType.values) {
+      buildingLevels[b] = 1;
+    }
+    resources
+      ..[ResourceType.akce] = 360
+      ..[ResourceType.wood] = 45
+      ..[ResourceType.stone] = 35
+      ..[ResourceType.wheat] = 18
+      ..[ResourceType.corn] = 0
+      ..[ResourceType.sunflower] = 0
+      ..[ResourceType.apple] = 0
+      ..[ResourceType.honey] = 4
+      ..[ResourceType.fish] = 0
+      ..[ResourceType.bread] = 0
+      ..[ResourceType.katmer] = 0
+      ..[ResourceType.hinkal] = 0
+      ..[ResourceType.azikSandigi] = 0;
+    farmSlot.status = ProdStatus.idle;
+    woodSlot.status = ProdStatus.ready;
+    mineSlot.status = ProdStatus.ready;
+    apiarySlot.status = ProdStatus.ready;
+    orders.clear();
+    _refillOrders();
     notifyListeners();
   }
 }
+
