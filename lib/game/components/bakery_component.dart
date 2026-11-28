@@ -21,10 +21,10 @@ class BakeryComponent extends PositionComponent with TapCallbacks {
     required this.assets,
     required this.onTapped,
   }) : super(
-          position: Vector2(475, 488),
+          position: Vector2(576, 534),
           size: Vector2(126, 148),
           anchor: Anchor.bottomCenter,
-          priority: 488,
+          priority: 534,
         );
 
   @override

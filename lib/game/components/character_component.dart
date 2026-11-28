@@ -13,7 +13,7 @@ import 'village_navigation.dart';
 /// character naturally walks around the campfire, bakery, truck, and buildings,
 /// and sits drinking hot tea on the village bench when idle!
 class CharacterComponent extends PositionComponent with TapCallbacks {
-  static final Vector2 benchHome = Vector2(660, 382);
+  static final Vector2 benchHome = Vector2(656, 380);
 
   final GameState gameState;
   final VillageAssetCache assets;

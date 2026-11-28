@@ -47,7 +47,7 @@ class VillageNavigation {
     // Campfire pit right beside the bench (bench is at 660, 382)
     WorldObstacle(723, 396, 36, 22),
     // 3D Stone Bakery (Ahıska Taş Fırını)
-    WorldObstacle(475, 472, 54, 34),
+    WorldObstacle(576, 514, 52, 32),
     // 1944 Pickup Truck
     WorldObstacle(674, 628, 62, 34),
     // Village Houses core footprint

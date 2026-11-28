@@ -49,16 +49,20 @@ class _FarmBed {
 
   /// Clip path expanded slightly upward so tall golden wheat stalks peek naturally over the wooden frame.
   Path buildClipPath({double topLift = 24.0}) {
-    final p0 = Offset(polygon[0].dx, polygon[0].dy - topLift);
-    final p1 = Offset(polygon[1].dx + 4, polygon[1].dy - topLift * 0.45);
-    final p2 = Offset(polygon[2].dx, polygon[2].dy + 4);
-    final p3 = Offset(polygon[3].dx - 4, polygon[3].dy - topLift * 0.45);
-    return Path()
-      ..moveTo(p0.dx, p0.dy)
-      ..lineTo(p1.dx, p1.dy)
-      ..lineTo(p2.dx, p2.dy)
-      ..lineTo(p3.dx, p3.dy)
-      ..close();
+    final path = Path();
+    for (int i = 0; i < polygon.length; i++) {
+      final p = polygon[i];
+      final lift = (i == 0) ? topLift : (i == 1 || i == polygon.length - 1 ? topLift * 0.45 : -2.0);
+      final x = p.dx;
+      final y = p.dy - lift;
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    path.close();
+    return path;
   }
 }
 
@@ -133,16 +137,26 @@ class InteractiveFarmComponent extends PositionComponent with TapCallbacks, Drag
       const [Offset(100, 100), Offset(194, 138), Offset(113, 171), Offset(22, 131)],
       // Bed 2: Right wooden bed
       const [Offset(329, 100), Offset(441, 142), Offset(376, 172), Offset(266, 129)],
-      // Bed 3: Bottom-Center wooden bed
-      const [Offset(251, 133), Offset(366, 178), Offset(310, 207), Offset(156, 176)],
+      // Bed 3: Bottom-Center L-shaped wooden bed (exact 6-point contour!)
+      const [
+        Offset(251, 133),
+        Offset(366, 178),
+        Offset(310, 207),
+        Offset(255, 181),
+        Offset(213, 204),
+        Offset(156, 176),
+      ],
     ];
 
     final now = DateTime.now();
     for (int i = 0; i < defs.length; i++) {
       final poly = defs[i];
-      final cx = (poly[0].dx + poly[1].dx + poly[2].dx + poly[3].dx) / 4.0;
-      final cy = (poly[0].dy + poly[1].dy + poly[2].dy + poly[3].dy) / 4.0;
-      final bed = _FarmBed(index: i, polygon: poly, center: Offset(cx, cy));
+      double sx = 0, sy = 0;
+      for (final p in poly) {
+        sx += p.dx;
+        sy += p.dy;
+      }
+      final bed = _FarmBed(index: i, polygon: poly, center: Offset(sx / poly.length, sy / poly.length));
       // Pre-seed 2 beds ready to harvest on start so player can immediately swipe the Sickle!
       if (i == 0 || i == 1) {
         bed.crop = ResourceType.wheat;
@@ -364,16 +378,18 @@ class InteractiveFarmComponent extends PositionComponent with TapCallbacks, Drag
           }
         }
 
-        // Subtle golden rim shimmer when ready to harvest with Sickle
+        // Soft warm harvest shimmer motes inside ripe beds (zero harsh lines over wooden frames!)
         if (bed.isReady(now)) {
-          final pulse = 0.45 + sin(_time * 4.0 + bed.index) * 0.35;
-          canvas.drawPath(
-            bed.buildClipPath(topLift: 2.0),
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 2.0
-              ..color = Color.fromRGBO(255, 230, 120, pulse),
-          );
+          for (int k = 0; k < 2; k++) {
+            final sp = (_time * 1.1 + bed.index * 0.4 + k * 0.5) % 1.0;
+            final gx = bed.center.dx + (k == 0 ? -18.0 : 18.0);
+            final gy = bed.center.dy - 8.0 - sp * 18.0;
+            canvas.drawCircle(
+              Offset(gx, gy),
+              2.6 + (1.0 - sp) * 1.8,
+              Paint()..color = Color.fromRGBO(255, 244, 175, sin(sp * pi) * 0.85),
+            );
+          }
         }
 
         // Subtle crop badge if non-wheat crop (corn, sunflower, apple) is planted
