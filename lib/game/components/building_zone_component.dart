@@ -110,11 +110,13 @@ class BuildingZoneComponent extends PositionComponent with TapCallbacks {
 
   @override
   bool containsLocalPoint(Vector2 point) {
+    if (building == BuildingType.farm) return false;
+
     // 1. Always allow tapping the floating badge pill directly
     final badgeRect = Rect.fromCenter(center: badgeOffset, width: 112, height: 42);
     if (badgeRect.contains(Offset(point.x, point.y))) return true;
 
-    // 2. Generous isometric footprint ellipse for the building/field itself
+    // 2. Generous isometric footprint ellipse for the building itself
     final cx = size.x * 0.5;
     final cy = size.y * 0.54;
     final rx = size.x * 0.40;
@@ -132,31 +134,8 @@ class BuildingZoneComponent extends PositionComponent with TapCallbacks {
     onTapped(building, Vector2(walkX, walkY));
   }
 
-  double _emptyRemain(DateTime now) {
-    final end = gameState.emptyingUntil[building];
-    if (end == null || !now.isBefore(end)) return 0.0;
-    return (end.difference(now).inMilliseconds / 900.0).clamp(0.0, 1.0);
-  }
-
   void _drawFull(Canvas canvas, String key) {
     paintImageRect(canvas, assets.get(key), Rect.fromLTWH(0, 0, size.x, size.y));
-  }
-
-  void _drawWipe(Canvas canvas, String key, double remainFrac) {
-    if (remainFrac <= 0.01) return;
-    final im = assets.get(key);
-    if (im == null) return;
-    final cutX = size.x * (1.0 - remainFrac);
-    canvas.save();
-    final path = Path()
-      ..moveTo(cutX, 0)
-      ..lineTo(size.x, 0)
-      ..lineTo(size.x, size.y)
-      ..lineTo(cutX - size.x * 0.14, size.y)
-      ..close();
-    canvas.clipPath(path);
-    paintImageRect(canvas, im, Rect.fromLTWH(0, 0, size.x, size.y));
-    canvas.restore();
   }
 
   @override
@@ -164,67 +143,24 @@ class BuildingZoneComponent extends PositionComponent with TapCallbacks {
     final now = DateTime.now();
     final underConst = gameState.constructions.any((c) => c.building == building);
     final lv = gameState.buildingLevel(building);
-    final mow = _emptyRemain(now);
 
     if (gameState.region != ExileRegion.kazakistan) {
-      // Full interactive animations & visual feedback for Özbekistan & Kırgızistan too!
       _renderNonKazakhstanOverlays(canvas, lv, underConst);
-      _renderBadgeOnly(canvas, now);
+      if (building != BuildingType.farm) _renderBadgeOnly(canvas, now);
       return;
-    }
-
-    // Subtle tap bounce feedback
-    if (_tapPulse > 0) {
-      final s = 1.0 + sin(_tapPulse * pi) * 0.025;
-      canvas.save();
-      canvas.translate(size.x * 0.5, size.y * 0.5);
-      canvas.scale(s, s);
-      canvas.translate(-size.x * 0.5, -size.y * 0.5);
     }
 
     switch (building) {
       case BuildingType.farm:
-        final prog = gameState.farmSlot.progress(now);
+        // Base soil terrace under InteractiveFarmComponent's 3D isometric plots
         if (underConst) {
           _drawFull(canvas, 'patch_kaz_farm_build');
-        } else if (lv == 1) {
-          _drawFull(canvas, 'patch_kaz_farm_lv1');
-          if (mow > 0) {
-            _drawWipe(canvas, 'patch_kaz_farm_lv1_ready', mow);
-          } else if (prog >= 0.99) {
-            _drawFull(canvas, 'patch_kaz_farm_lv1_ready');
-          }
-        } else if (lv == 2) {
-          _drawFull(canvas, 'patch_kaz_farm_lv2');
-          if (mow > 0) {
-            _drawWipe(canvas, 'patch_kaz_farm_lv2_ready', mow);
-          } else if (prog >= 0.99) {
-            _drawFull(canvas, 'patch_kaz_farm_lv2_ready');
-          }
-        } else if (lv == 3) {
-          if (mow > 0) {
-            _drawFull(canvas, 'patch_kaz_farm_empty');
-            _drawWipe(canvas, 'patch_kaz_farm_golden', mow);
-          } else if (prog <= 0.01) {
-            _drawFull(canvas, 'patch_kaz_farm_empty');
-          } else if (prog < 0.35) {
-            _drawFull(canvas, 'patch_kaz_farm_s2_sprouts');
-          } else if (prog < 0.72) {
-            // Base map leafy sprouts
-          } else if (prog < 0.99) {
-            _drawFull(canvas, 'patch_kaz_farm_s4_ripening');
-          } else {
-            _drawFull(canvas, 'patch_kaz_farm_golden');
-          }
-        } else {
+        } else if (lv >= 4) {
           _drawFull(canvas, 'patch_kaz_farm_lv5_empty');
-          if (mow > 0) {
-            _drawWipe(canvas, 'patch_kaz_farm_lv5_ready', mow);
-          } else if (prog >= 0.99) {
-            _drawFull(canvas, 'patch_kaz_farm_lv5_ready');
-          }
+        } else {
+          _drawFull(canvas, 'patch_kaz_farm_empty');
         }
-        break;
+        return;
 
       case BuildingType.houses:
         if (underConst) {
@@ -292,15 +228,11 @@ class BuildingZoneComponent extends PositionComponent with TapCallbacks {
           _drawFull(canvas, 'patch_kaz_mine_empty');
           if (st == ProdStatus.ready) {
             _drawFull(canvas, 'patch_kaz_mine_ready');
-          } else if (mow > 0) {
-            _drawWipe(canvas, 'patch_kaz_mine_ready', mow);
           }
         } else {
           _drawFull(canvas, 'patch_kaz_mine_lv5_empty');
           if (st == ProdStatus.ready) {
             _drawFull(canvas, 'patch_kaz_mine_lv5_ready');
-          } else if (mow > 0) {
-            _drawWipe(canvas, 'patch_kaz_mine_lv5_ready', mow);
           }
         }
         break;
@@ -317,15 +249,11 @@ class BuildingZoneComponent extends PositionComponent with TapCallbacks {
           _drawFull(canvas, 'patch_kaz_wood_empty');
           if (st == ProdStatus.ready) {
             _drawFull(canvas, 'patch_kaz_wood_ready');
-          } else if (mow > 0) {
-            _drawWipe(canvas, 'patch_kaz_wood_ready', mow);
           }
         } else {
           _drawFull(canvas, 'patch_kaz_wood_lv5_empty');
           if (st == ProdStatus.ready) {
             _drawFull(canvas, 'patch_kaz_wood_lv5_ready');
-          } else if (mow > 0) {
-            _drawWipe(canvas, 'patch_kaz_wood_lv5_ready', mow);
           }
         }
         if (st == ProdStatus.working && !underConst) {
@@ -353,21 +281,30 @@ class BuildingZoneComponent extends PositionComponent with TapCallbacks {
           _drawFull(canvas, 'patch_kaz_apiary_empty');
           if (st == ProdStatus.ready) {
             _drawFull(canvas, 'patch_kaz_apiary_ready');
-          } else if (mow > 0) {
-            _drawWipe(canvas, 'patch_kaz_apiary_ready', mow);
           }
         } else {
           _drawFull(canvas, 'patch_kaz_apiary_lv5_empty');
           if (st == ProdStatus.ready) {
             _drawFull(canvas, 'patch_kaz_apiary_lv5_ready');
-          } else if (mow > 0) {
-            _drawWipe(canvas, 'patch_kaz_apiary_lv5_ready', mow);
           }
         }
         break;
     }
 
-    if (_tapPulse > 0) canvas.restore();
+    // Grounded subtle tap highlight ring (zero regional jumping/scaling!)
+    if (_tapPulse > 0) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(size.x * 0.5, size.y * 0.56),
+          width: size.x * 0.44,
+          height: size.y * 0.34,
+        ),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.4
+          ..color = Color.fromRGBO(255, 224, 120, _tapPulse * 0.72),
+      );
+    }
     _renderProductionAnimations(canvas, underConst);
     _renderBadgeOnly(canvas, now);
   }

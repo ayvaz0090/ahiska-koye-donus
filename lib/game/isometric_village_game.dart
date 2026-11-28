@@ -6,8 +6,10 @@ import 'package:flutter/material.dart';
 import '../models/game_models.dart';
 import '../state/game_state.dart';
 import 'components/asset_cache.dart';
+import 'components/bakery_component.dart';
 import 'components/building_zone_component.dart';
 import 'components/character_component.dart';
+import 'components/interactive_farm_component.dart';
 import 'components/scene_props_components.dart';
 import 'components/village_life_components.dart';
 
@@ -26,6 +28,7 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
   late final VillageAssetCache _assets;
   late final CharacterComponent _character;
   late final HarvestSparklesComponent _harvestSparkles;
+  late final InteractiveFarmComponent _interactiveFarm;
 
   double _baseCoverZoom = 1.0;
   double _userZoom = 1.04;
@@ -58,6 +61,11 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
       onTapped: onCharacterTapped,
     );
     _harvestSparkles = HarvestSparklesComponent(gameState: gameState);
+    _interactiveFarm = InteractiveFarmComponent(
+      gameState: gameState,
+      onFarmTapped: () => onZoneTapped('farm'),
+      onPlotHarvested: (pos) => _harvestSparkles.triggerBurst(pos, count: 14),
+    );
 
     world.addAll([
       VillageMapComponent(
@@ -78,6 +86,7 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
         onTapped: _handleBuildingTap,
         priority: 10,
       ),
+      _interactiveFarm,
       BuildingZoneComponent(
         building: BuildingType.houses,
         gameState: gameState,
@@ -141,33 +150,27 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
       FishingRiverComponent(
         gameState: gameState,
         assets: _assets,
-        onTapped: (walkTarget) {
-          _character.walkTo(walkTarget);
-          onZoneTapped('fishing');
-        },
+        onTapped: (_) => onZoneTapped('fishing'),
       ),
       CampfireComponent(
         gameState: gameState,
         assets: _assets,
-        onTapped: () {
-          _character.walkTo(Vector2(660, 412));
-          onZoneTapped('fire');
-        },
+        onTapped: () => onZoneTapped('fire'),
+      ),
+      BakeryComponent(
+        gameState: gameState,
+        onTapped: () => onZoneTapped('bakery'),
       ),
       TruckComponent(
         gameState: gameState,
         assets: _assets,
-        onTapped: (walkTarget) {
-          _character.walkTo(walkTarget);
-          onZoneTapped('truck');
-        },
+        onTapped: (_) => onZoneTapped('truck'),
       ),
       _character,
       // Living Village Life System (ambient world effects, no extra NPCs)
       ChimneySmokeComponent(gameState: gameState),
       ApiaryBeesComponent(gameState: gameState),
       ConstructionEffectsComponent(gameState: gameState),
-      BakeryOvenAuraComponent(gameState: gameState),
       AtmosphericSunbeamComponent(),
       SkyBirdsComponent(),
       _harvestSparkles,
@@ -192,8 +195,12 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
   }
 
   void _handleBuildingTap(BuildingType b, Vector2 walkTarget) {
-    _character.walkTo(walkTarget);
+    // Character stays comfortably on the bench unless the player taps open ground!
     onZoneTapped(b.name);
+  }
+
+  void setFarmToolMode(FarmToolMode mode) {
+    _interactiveFarm.activeTool = mode;
   }
 
   Future<void> _streamRemainingAssets(String g) async {
@@ -302,6 +309,7 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
 
   @override
   void onScaleUpdate(ScaleUpdateInfo info) {
+    if (_interactiveFarm.isDraggingTool) return;
     final sc = info.scale.global.x;
     if (sc != 1.0 && sc > 0.1) {
       _userZoom = (_zoomStart * sc).clamp(1.0, 2.2);

@@ -385,6 +385,42 @@ class GameState extends ChangeNotifier {
     return msg;
   }
 
+  /// Plants a single 3D isometric soil plot (used by swipe-to-plant farming).
+  bool plantSinglePlot(ResourceType crop, {DateTime? nowOverride}) {
+    final def = kCropDefs.firstWhere((c) => c.resource == crop, orElse: () => kCropDefs.first);
+    if (level < def.unlockLevel) {
+      _notifyToast('${def.resource.label} Seviye ${def.unlockLevel}\'de açılır!');
+      notifyListeners();
+      return false;
+    }
+    final perPlotCost = (def.seedCost / 3).ceil();
+    if (perPlotCost > 0 && res(ResourceType.akce) < perPlotCost) {
+      _notifyToast('${def.resource.label} tohumu için $perPlotCost Akçe gerekli!');
+      notifyListeners();
+      return false;
+    }
+    if (perPlotCost > 0) _spend({ResourceType.akce: perPlotCost});
+    selectedSeed = crop;
+    _scheduleSave();
+    notifyListeners();
+    return true;
+  }
+
+  /// Harvests a single ripe 3D isometric soil plot with the sickle (Orak).
+  void harvestSinglePlot(ResourceType crop, double u, double v, {DateTime? nowOverride}) {
+    final now = nowOverride ?? DateTime.now();
+    final def = kCropDefs.firstWhere((c) => c.resource == crop, orElse: () => kCropDefs.first);
+    final lv = buildingLevel(BuildingType.farm);
+    final gain = max(1, ((def.baseYield + (lv - 1) * 2) / 3).round());
+    final xpGain = max(3, (def.xpReward / 3).round() + lv);
+    _addResource(crop, gain);
+    totalHarvests += 1;
+    addXp(xpGain);
+    spawnFloatingReward('+$gain ${crop.icon} +$xpGain XP', u, v, nowOverride: now);
+    _scheduleSave();
+    notifyListeners();
+  }
+
   // ---------------------------------------------------------------------------
   // WOOD, MINE, APIARY, FISHING
   // ---------------------------------------------------------------------------

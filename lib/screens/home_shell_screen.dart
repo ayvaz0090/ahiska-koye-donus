@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
+import '../game/components/interactive_farm_component.dart';
 import '../game/isometric_village_game.dart';
 import '../models/game_models.dart';
 import '../state/game_state.dart';
@@ -29,6 +30,8 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
   bool _chatOpen = false;
   bool _truckBarOpen = false;
   bool _emoteBarOpen = false;
+  bool _farmBarOpen = false;
+  FarmToolMode _farmToolMode = FarmToolMode.seed;
   bool _radioPlaying = false;
   int _radioIdx = 0;
 
@@ -78,14 +81,24 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
   void _handleCharacterTap() {
     setState(() {
       _emoteBarOpen = !_emoteBarOpen;
-      if (_emoteBarOpen) _truckBarOpen = false;
+      if (_emoteBarOpen) {
+        _truckBarOpen = false;
+        _farmBarOpen = false;
+      }
     });
   }
 
   void _handleZoneTap(String zoneKey) {
     switch (zoneKey) {
       case 'farm':
-        gs.interactFarm();
+        setState(() {
+          _farmBarOpen = true;
+          _truckBarOpen = false;
+          _emoteBarOpen = false;
+        });
+        break;
+      case 'bakery':
+        _openOrdersKitchenSheet(initialTab: 1);
         break;
       case 'wood':
         gs.interactProduction(BuildingType.wood);
@@ -102,7 +115,10 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
       case 'truck':
         setState(() {
           _truckBarOpen = !_truckBarOpen;
-          if (_truckBarOpen) _emoteBarOpen = false;
+          if (_truckBarOpen) {
+            _emoteBarOpen = false;
+            _farmBarOpen = false;
+          }
         });
         break;
       case 'market':
@@ -247,14 +263,16 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
                 ),
               ),
 
-              // 6. Bottom-Center Inline Truck Repair Bar OR Quick Emote Bar
-              if (_truckBarOpen || _emoteBarOpen)
+              // 6. Bottom-Center Inline Truck Repair Bar OR Emote Bar OR Farm Seed/Sickle Bar
+              if (_truckBarOpen || _emoteBarOpen || _farmBarOpen)
                 Positioned(
                   left: 16,
                   right: 16,
                   bottom: MediaQuery.of(context).padding.bottom + 76,
                   child: Center(
-                    child: _truckBarOpen ? _buildInlineTruckBar() : _buildEmoteBar(),
+                    child: _truckBarOpen
+                        ? _buildInlineTruckBar()
+                        : (_farmBarOpen ? _buildFarmToolBar() : _buildEmoteBar()),
                   ),
                 ),
 
@@ -883,6 +901,126 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
             child: const Icon(Icons.close, color: Color(0xFFD9BE95), size: 18),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildFarmToolBar() {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 480),
+      child: _FrostedPill(
+        borderRadius: 18,
+        borderColor: const Color(0xFFE5B454),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Text(
+                  _farmToolMode == FarmToolMode.sickle
+                      ? '🌾 Orak Seçili — Olgun ekinlerin üzerinde gezdir!'
+                      : '🌱 Tohum Seçili — Boş toprak karelerinin üzerinde gezdir!',
+                  style: const TextStyle(
+                    color: Color(0xFFFFE4A8),
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const Spacer(),
+                GestureDetector(
+                  onTap: () => setState(() => _farmBarOpen = false),
+                  child: const Icon(Icons.close, color: Color(0xFFD9BE95), size: 18),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              alignment: WrapAlignment.center,
+              children: [
+                // Sickle / Orak Tool Button
+                GestureDetector(
+                  onTap: () {
+                    setState(() => _farmToolMode = FarmToolMode.sickle);
+                    _game.setFarmToolMode(FarmToolMode.sickle);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: _farmToolMode == FarmToolMode.sickle
+                          ? const Color(0xFFD69828)
+                          : Colors.black38,
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                        color: _farmToolMode == FarmToolMode.sickle
+                            ? const Color(0xFFFFF0B8)
+                            : const Color(0x55E5B454),
+                        width: 1.4,
+                      ),
+                    ),
+                    child: Text(
+                      '🔪 Orak (Biç)',
+                      style: TextStyle(
+                        color: _farmToolMode == FarmToolMode.sickle
+                            ? const Color(0xFF241106)
+                            : const Color(0xFFFFF3DC),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+                // Crop Seed Buttons
+                ...kCropDefs.map((crop) {
+                  final locked = gs.level < crop.unlockLevel;
+                  final selected = _farmToolMode == FarmToolMode.seed &&
+                      gs.selectedSeed == crop.resource;
+                  return GestureDetector(
+                    onTap: () {
+                      if (locked) {
+                        gs.selectSeed(crop.resource);
+                        return;
+                      }
+                      gs.selectSeed(crop.resource);
+                      setState(() => _farmToolMode = FarmToolMode.seed);
+                      _game.setFarmToolMode(FarmToolMode.seed);
+                    },
+                    child: Opacity(
+                      opacity: locked ? 0.45 : 1.0,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? const Color(0xFF2B7A4B)
+                              : Colors.black38,
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: selected
+                                ? const Color(0xFF9BF0AE)
+                                : const Color(0x44E5B454),
+                            width: 1.3,
+                          ),
+                        ),
+                        child: Text(
+                          locked
+                              ? '${crop.resource.icon} Sv.${crop.unlockLevel}'
+                              : '${crop.resource.icon} ${crop.resource.label}',
+                          style: const TextStyle(
+                            color: Color(0xFFFFF3DC),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

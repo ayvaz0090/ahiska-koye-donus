@@ -6,11 +6,12 @@ import '../../models/game_models.dart';
 import '../../state/game_state.dart';
 import 'asset_cache.dart';
 import 'building_zone_component.dart';
+import 'village_navigation.dart';
 
 /// Y-Sorted Player Character Flame Component.
-/// Designed with a clean rig abstraction ready for Rive (.riv) skeletal animation
-/// while seamlessly rendering our 40 locked-identity characters, shop outfits,
-/// 10-frame walking, and 10-frame bench tea-drinking.
+/// Uses 3D isometric obstacle-avoidance pathfinding ([VillageNavigation]) so the
+/// character naturally walks around the campfire, bakery, truck, and buildings,
+/// and sits drinking hot tea on the village bench when idle!
 class CharacterComponent extends PositionComponent with TapCallbacks {
   static final Vector2 benchHome = Vector2(660, 382);
 
@@ -18,7 +19,7 @@ class CharacterComponent extends PositionComponent with TapCallbacks {
   final VillageAssetCache assets;
   final VoidCallback onTapped;
 
-  Vector2 _target = benchHome.clone();
+  final List<Vector2> _waypoints = [];
   bool _facingLeft = false;
   bool _isWalking = false;
   double _returnBenchCountdown = 0.0;
@@ -36,12 +37,12 @@ class CharacterComponent extends PositionComponent with TapCallbacks {
         );
 
   void walkTo(Vector2 worldTarget) {
-    _target = Vector2(
-      worldTarget.x.clamp(110.0, 1330.0),
-      worldTarget.y.clamp(160.0, 735.0),
-    );
-    _isWalking = true;
-    _returnBenchCountdown = 4.2;
+    final path = VillageNavigation.findPath(position, worldTarget);
+    _waypoints
+      ..clear()
+      ..addAll(path);
+    _isWalking = _waypoints.isNotEmpty;
+    _returnBenchCountdown = 5.5;
   }
 
   @override
@@ -60,28 +61,39 @@ class CharacterComponent extends PositionComponent with TapCallbacks {
     super.update(dt);
     _time += dt;
 
-    final delta = _target - position;
-    final dist = delta.length;
-    if (dist > 4.0) {
-      _isWalking = true;
-      if (delta.x.abs() > 2.0) _facingLeft = delta.x < 0;
-      final walkSpeed = 235.0 * _outfitSpeedMultiplier;
-      final step = min(dist, dt * walkSpeed);
-      position.add(delta.normalized() * step);
+    if (_waypoints.isNotEmpty) {
+      final currentTarget = _waypoints.first;
+      final delta = currentTarget - position;
+      final dist = delta.length;
+      if (dist > 4.0) {
+        _isWalking = true;
+        if (delta.x.abs() > 2.0) _facingLeft = delta.x < 0;
+        final walkSpeed = 235.0 * _outfitSpeedMultiplier;
+        final step = min(dist, dt * walkSpeed);
+        position.add(delta.normalized() * step);
+      } else {
+        position.setFrom(currentTarget);
+        _waypoints.removeAt(0);
+        if (_waypoints.isEmpty) {
+          _isWalking = false;
+        }
+      }
     } else {
-      position.setFrom(_target);
       _isWalking = false;
       if (position.distanceTo(benchHome) > 12.0) {
         _returnBenchCountdown -= dt;
         if (_returnBenchCountdown <= 0) {
-          _target = benchHome.clone();
+          final backPath = VillageNavigation.findPath(position, benchHome);
+          _waypoints
+            ..clear()
+            ..addAll(backPath);
         }
       } else {
         _facingLeft = false;
       }
     }
 
-    // Automatic Y-sorting so character naturally passes in front of / behind props
+    // Automatic Y-sorting so character naturally passes in front of / behind 3D props
     priority = position.y.round();
   }
 
