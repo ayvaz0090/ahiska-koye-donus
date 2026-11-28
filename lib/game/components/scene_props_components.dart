@@ -97,9 +97,14 @@ class CampfireComponent extends PositionComponent with TapCallbacks {
     final idx = (_time * 10.0).floor() % 10;
     final im = assets.get('fire10_$idx') ?? assets.get('fire10_0');
     if (im != null) {
-      const fw = 68.0;
+      const fw = 66.0;
       final fh = fw * (im.height / im.width);
-      paintImageRect(canvas, im, Rect.fromLTWH((size.x - fw) * 0.5, size.y - fh, fw, fh));
+      paintImageRect(
+        canvas,
+        im,
+        Rect.fromLTWH((size.x - fw) * 0.5, size.y - fh, fw, fh),
+        blend: BlendMode.screen,
+      );
     }
   }
 }
@@ -115,14 +120,14 @@ class TruckComponent extends PositionComponent with TapCallbacks {
     required this.assets,
     required this.onTapped,
   }) : super(
-          position: Vector2(674, 722),
-          size: Vector2(140, 108),
+          position: Vector2(674, 650),
+          size: Vector2(140, 96),
           anchor: Anchor.bottomCenter,
-          priority: 722,
+          priority: 650,
         );
 
   @override
-  void onTapUp(TapUpEvent event) => onTapped(Vector2(600, 710));
+  void onTapUp(TapUpEvent event) => onTapped(Vector2(600, 660));
 
   @override
   void render(Canvas canvas) {
@@ -131,14 +136,15 @@ class TruckComponent extends PositionComponent with TapCallbacks {
     if (im == null) return;
     const tw = 122.0;
     final th = tw * (im.height / im.width);
+    final topY = size.y - th;
     canvas.drawOval(
-      Rect.fromCenter(center: Offset(size.x * 0.5, size.y - 12), width: tw * 0.72, height: th * 0.26),
-      Paint()..color = const Color(0x45120A04),
+      Rect.fromCenter(center: Offset(size.x * 0.5, size.y - th * 0.18), width: tw * 0.68, height: th * 0.22),
+      Paint()..color = const Color(0x38120A04),
     );
-    paintImageRect(canvas, im, Rect.fromLTWH((size.x - tw) * 0.5, size.y - th - 6, tw, th));
+    paintImageRect(canvas, im, Rect.fromLTWH((size.x - tw) * 0.5, topY, tw, th));
     paintWorldPill(
       canvas,
-      Offset(size.x * 0.5, -6),
+      Offset(size.x * 0.5, topY - 12),
       '🛻 %${gameState.truckPercent}',
       highlight: gameState.isTruckRestored,
     );

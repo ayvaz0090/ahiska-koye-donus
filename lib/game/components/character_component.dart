@@ -90,6 +90,9 @@ class CharacterComponent extends PositionComponent with TapCallbacks {
 
     String charKey = baseKey;
     double walkBob = 0.0;
+    double tiltRad = 0.0;
+    double scaleY = 1.0;
+
     if (_isWalking) {
       if (gameState.has10FrameWalkSheet && assets.has('walk10_m_0')) {
         final idx = (_time * 10.0).floor() % 10;
@@ -101,12 +104,21 @@ class CharacterComponent extends PositionComponent with TapCallbacks {
         final idx = (_time * 8.0).floor() % 5;
         charKey = 'walk_f_$idx';
       } else {
-        walkBob = sin(_time * 14.0).abs() * 5.0;
+        // Universal smooth stride animation for all 40 characters & shop outfits
+        walkBob = sin(_time * 13.0).abs() * 5.5;
+        tiltRad = sin(_time * 13.0) * 0.065;
+        scaleY = 1.0 - sin(_time * 13.0).abs() * 0.03;
       }
-    } else if (atBench && gameState.has10FrameTeaSheet) {
-      final idx = (_time * 2.2).floor() % 10;
-      final tk = 'tea_${g}_$idx';
-      if (assets.has(tk)) charKey = tk;
+    } else if (atBench) {
+      if (gameState.has10FrameTeaSheet) {
+        final idx = (_time * 2.2).floor() % 10;
+        final tk = 'tea_${g}_$idx';
+        if (assets.has(tk)) charKey = tk;
+      } else {
+        // Universal seated bench posture + gentle breathing sway for all 40 characters
+        scaleY = 0.88 + sin(_time * 2.4) * 0.015;
+        tiltRad = sin(_time * 1.4) * 0.025;
+      }
     }
 
     final im = assets.get(charKey) ?? assets.get(baseKey);
@@ -115,29 +127,41 @@ class CharacterComponent extends PositionComponent with TapCallbacks {
     const chH = 78.0;
     final chW = chH * (im.width / im.height);
     final cx = size.x * 0.5;
-    final cy = size.y;
+    final cy = size.y + (atBench && !gameState.has10FrameTeaSheet ? 6.0 : 0.0);
+
+    // Subtle footstep dust puffs while walking
+    if (_isWalking) {
+      final puffT = (_time * 4.0) % 1.0;
+      canvas.drawCircle(
+        Offset(cx + (_facingLeft ? 10 : -10), cy - 4 - puffT * 8),
+        3.5 + puffT * 4.5,
+        Paint()..color = Color.fromRGBO(235, 215, 180, (1.0 - puffT) * 0.42),
+      );
+    }
 
     // Ground contact shadow
     canvas.drawOval(
-      Rect.fromCenter(center: Offset(cx, cy - 4), width: 36, height: 14),
-      Paint()..color = const Color(0x55100904),
+      Rect.fromCenter(center: Offset(cx, cy - 4), width: 34, height: 12),
+      Paint()..color = const Color(0x50100904),
     );
 
     canvas.save();
     canvas.translate(cx, cy - walkBob);
     if (_facingLeft) canvas.scale(-1.0, 1.0);
+    canvas.scale(1.0, scaleY);
+    if (tiltRad != 0) canvas.rotate(tiltRad);
     paintImageRect(canvas, im, Rect.fromLTWH(-chW * 0.5, -chH, chW, chH));
     canvas.restore();
 
     // Name pill
-    paintWorldPill(canvas, Offset(cx, cy - chH - 16 - walkBob), gameState.displayName);
+    paintWorldPill(canvas, Offset(cx, cy - chH * scaleY - 16 - walkBob), gameState.displayName);
 
     // Overhead speech bubble
     final now = DateTime.now();
     if (gameState.speechBubbleText != null &&
         gameState.speechBubbleUntil != null &&
         now.isBefore(gameState.speechBubbleUntil!)) {
-      _paintSpeechBubble(canvas, Offset(cx, cy - chH - 44 - walkBob), gameState.speechBubbleText!);
+      _paintSpeechBubble(canvas, Offset(cx, cy - chH * scaleY - 44 - walkBob), gameState.speechBubbleText!);
     }
   }
 

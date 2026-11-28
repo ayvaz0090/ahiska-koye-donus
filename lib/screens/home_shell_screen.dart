@@ -1260,45 +1260,80 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
                         padding: const EdgeInsets.all(14),
                         children: [
                           Container(
-                            height: 150,
-                            margin: const EdgeInsets.only(bottom: 12),
+                            height: 174,
+                            margin: const EdgeInsets.only(bottom: 14),
+                            padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF1F1109),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: const Color(0xFFE5B454)),
+                              gradient: const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [Color(0xFF3A2112), Color(0xFF1A0E07)],
+                              ),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: const Color(0xFFE5B454), width: 1.6),
+                              boxShadow: const [
+                                BoxShadow(color: Color(0x66000000), blurRadius: 12, offset: Offset(0, 5)),
+                              ],
                             ),
                             child: Row(
                               children: [
-                                const SizedBox(width: 14),
-                                SizedBox(
-                                  width: 110,
-                                  height: 136,
-                                  child: Image.asset(previewAsset, fit: BoxFit.contain),
+                                Container(
+                                  width: 124,
+                                  height: 148,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(14),
+                                    gradient: const RadialGradient(
+                                      colors: [Color(0x66E5B454), Color(0xFF1B0F08)],
+                                      radius: 0.82,
+                                    ),
+                                    border: Border.all(color: const Color(0x66E5B454)),
+                                  ),
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 240),
+                                    transitionBuilder: (child, anim) => ScaleTransition(
+                                      scale: Tween<double>(begin: 0.9, end: 1.0).animate(anim),
+                                      child: FadeTransition(opacity: anim, child: child),
+                                    ),
+                                    child: Image.asset(
+                                      previewAsset,
+                                      key: ValueKey(previewAsset),
+                                      fit: BoxFit.contain,
+                                    ),
+                                  ),
                                 ),
-                                const SizedBox(width: 12),
+                                const SizedBox(width: 14),
                                 Expanded(
                                   child: Column(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        tryOnOutfitId != null ? '👁️ Deneme Önizlemesi' : 'Üzerindeki Kıyafet',
-                                        style: const TextStyle(
-                                            color: Color(0xFFE5B454),
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w800),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: tryOnOutfitId != null
+                                              ? const Color(0xFF2B7A4B)
+                                              : const Color(0xFF5A371E),
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: Text(
+                                          tryOnOutfitId != null ? '👁️ Canlı Deneme' : '✨ Üzerindeki Görünüm',
+                                          style: const TextStyle(
+                                              color: Color(0xFFFFF3DC),
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w800),
+                                        ),
                                       ),
-                                      const SizedBox(height: 4),
+                                      const SizedBox(height: 6),
                                       Text(
                                         gs.displayName,
                                         style: const TextStyle(
                                             color: Color(0xFFFFF3DC),
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w800),
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w900),
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        'Karakterin seçtiğin görünümle köyde hemen güncellenir.',
+                                        'Bakiye: ${gs.res(ResourceType.akce)} 🪙 • Seçtiğin kıyafet köyde anında giyilir.',
                                         style: const TextStyle(color: Color(0xFFD9BE95), fontSize: 11.5),
                                       ),
                                     ],
@@ -1735,39 +1770,71 @@ class _SheetFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FractionallySizedBox(
-      heightFactor: 0.78,
-      child: Container(
-        decoration: const BoxDecoration(
-          color: Color(0xFF1E110A),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border(top: BorderSide(color: Color(0xFFE5B454), width: 2)),
-        ),
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 10, 6),
-              child: Row(
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: Color(0xFFFFE4A8),
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    icon: const Icon(Icons.close, color: Color(0xFFD9BE95)),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: FractionallySizedBox(
+          heightFactor: 0.80,
+          child: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFF2B180E), Color(0xFF180D07)],
               ),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+              border: Border(
+                top: BorderSide(color: Color(0xFFE5B454), width: 2.2),
+                left: BorderSide(color: Color(0x66E5B454), width: 1.2),
+                right: BorderSide(color: Color(0x66E5B454), width: 1.2),
+              ),
+              boxShadow: [
+                BoxShadow(color: Color(0xAA000000), blurRadius: 24, offset: Offset(0, -6)),
+              ],
             ),
-            ?tabBar,
-            Expanded(child: child),
-          ],
+            child: Column(
+              children: [
+                const SizedBox(height: 8),
+                Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0x88E5B454),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 10, 6),
+                  child: Row(
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          color: Color(0xFFFFE4A8),
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                      const Spacer(),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: Colors.black26,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: IconButton(
+                          icon: const Icon(Icons.close, color: Color(0xFFE5B454), size: 20),
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                ?tabBar,
+                Expanded(child: child),
+              ],
+            ),
+          ),
         ),
       ),
     );

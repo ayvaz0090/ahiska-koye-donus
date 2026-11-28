@@ -65,13 +65,14 @@ void paintWorldPill(
   }
 }
 
-void paintImageRect(Canvas canvas, ui.Image? im, Rect dst, {double alpha = 1.0}) {
+void paintImageRect(Canvas canvas, ui.Image? im, Rect dst, {double alpha = 1.0, BlendMode? blend}) {
   if (im == null || alpha <= 0.01) return;
   final src = Rect.fromLTWH(0, 0, im.width.toDouble(), im.height.toDouble());
   final paint = Paint()..filterQuality = FilterQuality.medium;
   if (alpha < 0.999) {
     paint.color = Color.fromRGBO(255, 255, 255, alpha.clamp(0.0, 1.0));
   }
+  if (blend != null) paint.blendMode = blend;
   canvas.drawImageRect(im, src, dst, paint);
 }
 
@@ -105,6 +106,17 @@ class BuildingZoneComponent extends PositionComponent with TapCallbacks {
     if (_tapPulse > 0) {
       _tapPulse = max(0.0, _tapPulse - dt * 5.0);
     }
+  }
+
+  @override
+  bool containsLocalPoint(Vector2 point) {
+    final cx = size.x * 0.5;
+    final cy = size.y * 0.52;
+    final rx = size.x * 0.34;
+    final ry = size.y * 0.36;
+    final dx = (point.x - cx) / rx;
+    final dy = (point.y - cy) / ry;
+    return (dx * dx + dy * dy) <= 1.0;
   }
 
   @override

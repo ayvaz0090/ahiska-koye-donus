@@ -9,6 +9,7 @@ import 'components/asset_cache.dart';
 import 'components/building_zone_component.dart';
 import 'components/character_component.dart';
 import 'components/scene_props_components.dart';
+import 'components/village_life_components.dart';
 
 /// Production Flame Component-Based Isometric Engine (World + CameraComponent).
 /// All buildings, props, hitboxes, badges, and Y-sorted character live in a fixed
@@ -24,6 +25,7 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
 
   late final VillageAssetCache _assets;
   late final CharacterComponent _character;
+  late final HarvestSparklesComponent _harvestSparkles;
 
   double _baseCoverZoom = 1.0;
   double _userZoom = 1.04;
@@ -55,6 +57,7 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
       assets: _assets,
       onTapped: onCharacterTapped,
     );
+    _harvestSparkles = HarvestSparklesComponent(gameState: gameState);
 
     world.addAll([
       VillageMapComponent(
@@ -157,6 +160,15 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
         },
       ),
       _character,
+      // Living Village Life System (Canlı Köy Yaşam Sistemi)
+      ...NpcVillagerComponent.createVillageEnsemble(
+        gameState: gameState,
+        assets: _assets,
+      ),
+      ChimneySmokeComponent(gameState: gameState),
+      ApiaryBeesComponent(gameState: gameState),
+      SkyBirdsComponent(),
+      _harvestSparkles,
     ]);
 
     // 3. Load immediate first-frame assets (instant startup on Web!), then stream the rest
@@ -183,6 +195,11 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
 
   Future<void> _streamRemainingAssets(String g) async {
     final keys = <String>[
+      'r3d_m_2',
+      'r3d_f_4',
+      'r3d_f_7',
+      'r3d_m_11',
+      'r3d_m_14',
       for (int i = 0; i < 10; i++) 'fire10_$i',
       for (int i = 0; i < 10; i++) 'tea_${g}_$i',
       for (int i = 0; i < 10; i++) 'walk10_m_$i',
@@ -312,10 +329,12 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
       if (gameState.floatingEvents.length > _lastFloatingCount) {
         for (int i = _lastFloatingCount; i < gameState.floatingEvents.length; i++) {
           final ev = gameState.floatingEvents[i];
+          final startPos = Vector2(ev.u * worldWidth, ev.v * worldHeight);
           world.add(FloatingRewardComponent(
             text: ev.text,
-            startPos: Vector2(ev.u * worldWidth, ev.v * worldHeight),
+            startPos: startPos,
           ));
+          _harvestSparkles.triggerBurst(startPos, count: 14);
         }
       }
       _lastFloatingCount = gameState.floatingEvents.length;
