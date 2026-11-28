@@ -120,13 +120,22 @@ class CharacterComponent extends PositionComponent with TapCallbacks {
         scaleY = 1.0 - sin(_time * strideFreq).abs() * 0.03;
       }
     } else if (atBench) {
-      if (gameState.has10FrameTeaSheet) {
-        final idx = (_time * 2.2).floor() % 10;
-        final tk = 'tea_${g}_$idx';
-        if (assets.has(tk)) charKey = tk;
+      // ALWAYS sit on the bench and play the 10-frame tea-drinking animation!
+      final teaIdx = (_time * 2.6).floor() % 10;
+      final tk = 'tea_${g}_$teaIdx';
+      final sitIdx = (_time * 2.0).floor() % 5;
+      final sk = 'sit_${g}_$sitIdx';
+      if (assets.has(tk)) {
+        charKey = tk;
+      } else if (assets.has('tea_${g}_0')) {
+        assets.load(tk);
+        charKey = 'tea_${g}_0';
+      } else if (assets.has(sk)) {
+        assets.load('tea_${g}_0');
+        charKey = sk;
       } else {
-        // Universal seated bench posture + gentle breathing sway for all 40 characters
-        scaleY = 0.88 + sin(_time * 2.4) * 0.015;
+        assets.load('tea_${g}_0');
+        scaleY = 0.86 + sin(_time * 2.4) * 0.015;
         tiltRad = sin(_time * 1.4) * 0.025;
       }
     }
@@ -137,7 +146,7 @@ class CharacterComponent extends PositionComponent with TapCallbacks {
     const chH = 78.0;
     final chW = chH * (im.width / im.height);
     final cx = size.x * 0.5;
-    final cy = size.y + (atBench && !gameState.has10FrameTeaSheet ? 6.0 : 0.0);
+    final cy = size.y + (atBench ? 4.0 : 0.0);
 
     // Subtle footstep dust puffs & golden outfit speed shimmer while walking
     if (_isWalking) {
@@ -166,6 +175,20 @@ class CharacterComponent extends PositionComponent with TapCallbacks {
     if (tiltRad != 0) canvas.rotate(tiltRad);
     paintImageRect(canvas, im, Rect.fromLTWH(-chW * 0.5, -chH, chW, chH));
     canvas.restore();
+
+    // Gentle rising hot tea steam wisps while seated at the bench
+    if (atBench) {
+      for (int i = 0; i < 2; i++) {
+        final sp = (_time * 0.85 + i * 0.5) % 1.0;
+        final sx = cx + 10.0 + sin(_time * 3.2 + i * 2.0) * 3.0;
+        final sy = cy - chH * 0.54 - sp * 18.0;
+        canvas.drawCircle(
+          Offset(sx, sy),
+          2.2 + sp * 3.2,
+          Paint()..color = Color.fromRGBO(255, 248, 230, (1.0 - sp) * 0.55),
+        );
+      }
+    }
 
     // Name pill
     paintWorldPill(canvas, Offset(cx, cy - chH * scaleY - 16 - walkBob), gameState.displayName);

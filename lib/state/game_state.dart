@@ -372,12 +372,17 @@ class GameState extends ChangeNotifier {
       farmSlot.status = ProdStatus.working;
       farmSlot.startedAt = now;
       farmSlot.readyAt = now.add(dur);
+      final msg = '${def.resource.icon} ${def.resource.label} ekildi (${dur.inSeconds} sn)';
+      _notifyToast(msg);
       _scheduleSave();
       notifyListeners();
-      return '${def.resource.label} ekildi';
+      return msg;
     }
     final rem = farmSlot.remainingSeconds(now);
-    return 'Olgunlaşıyor ($rem sn)';
+    final msg = '🌾 Olgunlaşıyor ($rem sn)';
+    _notifyToast(msg);
+    notifyListeners();
+    return msg;
   }
 
   // ---------------------------------------------------------------------------
@@ -443,12 +448,18 @@ class GameState extends ChangeNotifier {
       slot.status = ProdStatus.working;
       slot.startedAt = now;
       slot.readyAt = now.add(Duration(seconds: durSec));
+      final msg = '${b.icon} ${b.label} başladı ($durSec sn)';
+      _notifyToast(msg);
       _scheduleSave();
       notifyListeners();
-      return '${b.label} çalışıyor';
+      return msg;
     }
 
-    return 'Devam ediyor (${slot.remainingSeconds(now)} sn)';
+    final rem = slot.remainingSeconds(now);
+    final msg = '${b.icon} ${b.label} devam ediyor ($rem sn)';
+    _notifyToast(msg);
+    notifyListeners();
+    return msg;
   }
 
   String catchFish({DateTime? nowOverride}) {

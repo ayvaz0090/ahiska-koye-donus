@@ -1239,18 +1239,17 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
       builder: (_) => StatefulBuilder(
         builder: (context, setModalState) {
           return DefaultTabController(
-            length: 3,
+            length: 2,
             initialIndex: initialTab,
             child: _SheetFrame(
-              title: '🎒 Ambar, Aletler & Mağaza',
+              title: '🎒 Ambar & Ahıska Mağazası',
               tabBar: const TabBar(
                 labelColor: Color(0xFFE5B454),
                 unselectedLabelColor: Color(0xFFD9BE95),
                 indicatorColor: Color(0xFFE5B454),
                 tabs: [
                   Tab(text: 'Köy Ambarı'),
-                  Tab(text: 'Kıyafetler'),
-                  Tab(text: 'Köy Aletleri'),
+                  Tab(text: 'Kıyafet Mağazası'),
                 ],
               ),
               child: AnimatedBuilder(
@@ -1494,9 +1493,6 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
                           }),
                         ],
                       ),
-
-                      // Köy Aletleri & Ekipmanlar Tab (Live synced with Building Levels & Truck)
-                      _buildEquipmentTab(context),
                     ],
                   );
                 },
@@ -1505,154 +1501,6 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
           );
         },
       ),
-    );
-  }
-
-  Widget _buildEquipmentTab(BuildContext sheetContext) {
-    final farmLv = gs.buildingLevel(BuildingType.farm);
-    final woodLv = gs.buildingLevel(BuildingType.wood);
-    final mineLv = gs.buildingLevel(BuildingType.mine);
-    final apiaryLv = gs.buildingLevel(BuildingType.apiary);
-    final outfit = kOutfits
-        .where((o) => o.gender == gs.gender && o.id == gs.equippedOutfitId)
-        .firstOrNull;
-    final speedBonus = outfit?.speedBonusPct ?? 0;
-
-    final items = [
-      (
-        '🌾',
-        'Çelik Tırpan & Sulama Takımı',
-        'Tarla Sv.$farmLv ile otomatik gelişir • Hasat verimi ve parıltı artışı',
-        'Sv.$farmLv / 5',
-        BuildingType.farm,
-      ),
-      (
-        '🪓',
-        'Ahıska Baltası & Kereste Vinci',
-        'Keresteci Sv.$woodLv • Flame sahnesinde canlı odun kesim animasyonu',
-        'Sv.$woodLv / 5',
-        BuildingType.wood,
-      ),
-      (
-        '⛏️',
-        'Maden Kazması & Raylı Vagon',
-        'Maden Ocağı Sv.$mineLv • Maden rayında otomatik cevher vagonu',
-        'Sv.$mineLv / 5',
-        BuildingType.mine,
-      ),
-      (
-        '🐝',
-        'Arıcı Körüğü & Oymalı Kovanlar',
-        'Arıcılık Sv.$apiaryLv • Kovan çevresinde ${6 + apiaryLv} aktif arı',
-        'Sv.$apiaryLv / 5',
-        BuildingType.apiary,
-      ),
-      (
-        '🛻',
-        '1944 Ahıska Kamyoneti',
-        '10 aşamalı restorasyon • Canlı kaynak kıvılcımları ve ilerleme halkası',
-        '%${gs.truckPercent}',
-        null,
-      ),
-      (
-        '👕',
-        'Kıyafet Yürüyüş Hızı Bonusu',
-        outfit?.name ?? 'Başlangıç Görünümü',
-        '+%$speedBonus Hız',
-        null,
-      ),
-    ];
-
-    return ListView.separated(
-      padding: const EdgeInsets.all(14),
-      itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
-      itemBuilder: (_, idx) {
-        final item = items[idx];
-        return Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: const Color(0xFF2B180E),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFF7B5230)),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1A0E07),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0x66E5B454)),
-                ),
-                child: Text(item.$1, style: const TextStyle(fontSize: 22)),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.$2,
-                      style: const TextStyle(
-                        color: Color(0xFFFFF3DC),
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13.5,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      item.$3,
-                      style: const TextStyle(color: Color(0xFFD9BE95), fontSize: 11.5),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF4A2B18),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0x88E5B454)),
-                    ),
-                    child: Text(
-                      item.$4,
-                      style: const TextStyle(
-                        color: Color(0xFFFFE4A8),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  if (item.$5 != null && gs.buildingLevel(item.$5!) < 5) ...[
-                    const SizedBox(height: 5),
-                    GestureDetector(
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        _openBuildingsSheet();
-                      },
-                      child: const Text(
-                        'Yükselt →',
-                        style: TextStyle(
-                          color: Color(0xFF9BF0AE),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-          ),
-        );
-      },
     );
   }
 

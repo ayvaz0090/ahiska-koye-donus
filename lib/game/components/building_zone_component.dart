@@ -110,10 +110,15 @@ class BuildingZoneComponent extends PositionComponent with TapCallbacks {
 
   @override
   bool containsLocalPoint(Vector2 point) {
+    // 1. Always allow tapping the floating badge pill directly
+    final badgeRect = Rect.fromCenter(center: badgeOffset, width: 112, height: 42);
+    if (badgeRect.contains(Offset(point.x, point.y))) return true;
+
+    // 2. Generous isometric footprint ellipse for the building/field itself
     final cx = size.x * 0.5;
-    final cy = size.y * 0.52;
-    final rx = size.x * 0.34;
-    final ry = size.y * 0.36;
+    final cy = size.y * 0.54;
+    final rx = size.x * 0.40;
+    final ry = size.y * 0.40;
     final dx = (point.x - cx) / rx;
     final dy = (point.y - cy) / ry;
     return (dx * dx + dy * dy) <= 1.0;
@@ -363,32 +368,119 @@ class BuildingZoneComponent extends PositionComponent with TapCallbacks {
     }
 
     if (_tapPulse > 0) canvas.restore();
+    _renderProductionAnimations(canvas, underConst);
     _renderBadgeOnly(canvas, now);
+  }
+
+  /// Live animated effects for Farm, Wood, Mine, and Apiary at ALL levels (Sv.1–5).
+  void _renderProductionAnimations(Canvas canvas, bool underConst) {
+    if (underConst) return;
+    final center = Offset(size.x * 0.5, size.y * 0.55);
+
+    switch (building) {
+      case BuildingType.farm:
+        final st = gameState.farmSlot.status;
+        if (st == ProdStatus.working) {
+          // Gentle rising green/gold sprout motes across the field while growing
+          for (int i = 0; i < 5; i++) {
+            final p = (_time * 0.75 + i * 0.2) % 1.0;
+            final mx = size.x * (0.28 + i * 0.11);
+            final my = size.y * (0.62 - (i % 2) * 0.12) - p * 26.0;
+            canvas.drawCircle(
+              Offset(mx, my),
+              3.2 * (1.0 - p * 0.4),
+              Paint()..color = Color.fromRGBO(132, 238, 152, (1.0 - p) * 0.8),
+            );
+          }
+        } else if (st == ProdStatus.ready) {
+          _drawReadyPulse(canvas, center, size.x * 0.44, size.y * 0.34);
+        }
+        break;
+
+      case BuildingType.wood:
+        final st = gameState.woodSlot.status;
+        if (st == ProdStatus.working) {
+          // Flying wood chips synced to axe chop cadence
+          final chop = (_time * 2.5) % 1.0;
+          if (chop < 0.55) {
+            final f = chop / 0.55;
+            for (int i = 0; i < 4; i++) {
+              final ang = -pi * 0.85 + i * 0.55;
+              final cx = size.x * 0.57 + cos(ang) * f * 26.0;
+              final cy = size.y * 0.52 + sin(ang) * f * 18.0 + f * f * 12.0;
+              canvas.drawRect(
+                Rect.fromCenter(center: Offset(cx, cy), width: 4.0, height: 2.5),
+                Paint()..color = Color.fromRGBO(230, 182, 118, (1.0 - f) * 0.9),
+              );
+            }
+          }
+        } else if (st == ProdStatus.ready) {
+          _drawReadyPulse(canvas, center, size.x * 0.38, size.y * 0.32);
+        }
+        break;
+
+      case BuildingType.mine:
+        final st = gameState.mineSlot.status;
+        if (st == ProdStatus.working) {
+          // Metallic pickaxe sparks near mine tunnel entrance
+          final strike = (_time * 3.0) % 1.0;
+          if (strike < 0.45) {
+            final f = strike / 0.45;
+            for (int i = 0; i < 4; i++) {
+              final ang = -pi * 0.9 + i * 0.6;
+              final sx = size.x * 0.52 + cos(ang) * f * 22.0;
+              final sy = size.y * 0.46 + sin(ang) * f * 16.0;
+              canvas.drawCircle(
+                Offset(sx, sy),
+                2.5 * (1.0 - f),
+                Paint()..color = Color.fromRGBO(255, 224, 128, (1.0 - f) * 0.95),
+              );
+            }
+          }
+        } else if (st == ProdStatus.ready) {
+          _drawReadyPulse(canvas, center, size.x * 0.40, size.y * 0.32);
+        }
+        break;
+
+      case BuildingType.apiary:
+        final st = gameState.apiarySlot.status;
+        if (st == ProdStatus.working) {
+          // Warm golden honey-nectar shimmer rising above hives
+          for (int i = 0; i < 4; i++) {
+            final p = (_time * 0.8 + i * 0.25) % 1.0;
+            final hx = size.x * (0.34 + i * 0.11);
+            final hy = size.y * 0.56 - p * 24.0;
+            canvas.drawCircle(
+              Offset(hx, hy),
+              3.4 * (1.0 - p * 0.35),
+              Paint()..color = Color.fromRGBO(255, 206, 72, (1.0 - p) * 0.78),
+            );
+          }
+        } else if (st == ProdStatus.ready) {
+          _drawReadyPulse(canvas, center, size.x * 0.38, size.y * 0.32);
+        }
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  void _drawReadyPulse(Canvas canvas, Offset center, double w, double h) {
+    final pulse = 0.82 + sin(_time * 3.4) * 0.18;
+    canvas.drawOval(
+      Rect.fromCenter(center: center, width: w * pulse, height: h * pulse),
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [Color(0x3DFFE07D), Color(0x00FFE07D)],
+        ).createShader(Rect.fromCenter(center: center, width: w, height: h)),
+    );
   }
 
   void _renderNonKazakhstanOverlays(Canvas canvas, int lv, bool underConst) {
     if (underConst) return;
     final center = Offset(size.x * 0.5, size.y * 0.54);
-    final slot = switch (building) {
-      BuildingType.farm => gameState.farmSlot,
-      BuildingType.wood => gameState.woodSlot,
-      BuildingType.mine => gameState.mineSlot,
-      BuildingType.apiary => gameState.apiarySlot,
-      _ => null,
-    };
-
-    if (slot != null && slot.status == ProdStatus.ready) {
-      final pulse = 0.78 + sin(_time * 3.4) * 0.22;
-      canvas.drawOval(
-        Rect.fromCenter(center: center, width: size.x * 0.42 * pulse, height: size.y * 0.34 * pulse),
-        Paint()
-          ..shader = const RadialGradient(
-            colors: [Color(0x44FFE07D), Color(0x00FFE07D)],
-          ).createShader(
-            Rect.fromCenter(center: center, width: size.x * 0.46, height: size.y * 0.38),
-          ),
-      );
-    }
+    _renderProductionAnimations(canvas, underConst);
 
     if (building == BuildingType.wood && gameState.woodSlot.status == ProdStatus.working) {
       final idx = (_time * 7.5).floor() % 10;
@@ -428,7 +520,11 @@ class BuildingZoneComponent extends PositionComponent with TapCallbacks {
     final highlight = slot != null && slot.status == ProdStatus.ready;
     final label = activeC != null
         ? '🏗️ Sv.${activeC.targetLevel}'
-        : '${building.icon} Sv.$lv';
+        : highlight
+            ? '✨ ${building.icon} Topla!'
+            : (slot != null && slot.status == ProdStatus.working
+                ? '${building.icon} ${slot.remainingSeconds(now)}s'
+                : '${building.icon} Sv.$lv');
     paintWorldPill(canvas, badgeOffset, label, progress: progress, highlight: highlight);
   }
 }

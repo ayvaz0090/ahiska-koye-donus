@@ -163,11 +163,7 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
         },
       ),
       _character,
-      // Living Village Life System (Canlı Köy Yaşam Sistemi)
-      ...NpcVillagerComponent.createVillageEnsemble(
-        gameState: gameState,
-        assets: _assets,
-      ),
+      // Living Village Life System (ambient world effects, no extra NPCs)
       ChimneySmokeComponent(gameState: gameState),
       ApiaryBeesComponent(gameState: gameState),
       ConstructionEffectsComponent(gameState: gameState),
@@ -177,7 +173,7 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
       _harvestSparkles,
     ]);
 
-    // 3. Load immediate first-frame assets (instant startup on Web!), then stream the rest
+    // 3. Load immediate first-frame assets (instant startup + immediate tea-sitting animation!)
     final g = gameState.gender == Gender.erkek ? 'm' : 'f';
     final mapKey = switch (gameState.region) {
       ExileRegion.kazakistan => 'map_kazakistan',
@@ -187,6 +183,7 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
     await Future.wait([
       _assets.load(mapKey),
       _assets.load('r3d_${g}_${gameState.styleIndex}'),
+      _assets.load('tea_${g}_0'),
       _assets.load('fire10_0'),
       _assets.load('truck10_${gameState.completedTruckStages.clamp(0, 9)}'),
       _assets.load('patch_kaz_fishing_dock'),
@@ -201,13 +198,9 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
 
   Future<void> _streamRemainingAssets(String g) async {
     final keys = <String>[
-      'r3d_m_2',
-      'r3d_f_4',
-      'r3d_f_7',
-      'r3d_m_11',
-      'r3d_m_14',
-      for (int i = 0; i < 10; i++) 'fire10_$i',
       for (int i = 0; i < 10; i++) 'tea_${g}_$i',
+      for (int i = 0; i < 5; i++) 'sit_${g}_$i',
+      for (int i = 0; i < 10; i++) 'fire10_$i',
       for (int i = 0; i < 10; i++) 'walk10_m_$i',
       for (int i = 0; i < 5; i++) 'walk_f_$i',
       for (int i = 0; i < 10; i++) 'woodchop10_$i',
