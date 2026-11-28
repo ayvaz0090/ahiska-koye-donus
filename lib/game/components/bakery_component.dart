@@ -44,23 +44,30 @@ class BakeryComponent extends PositionComponent with TapCallbacks {
 
   @override
   void render(Canvas canvas) {
-    final im = assets.get('bakery_3d');
+    final lv = gameState.buildingLevel(BuildingType.bakery);
+    final activeC = gameState.constructions.where((c) => c.building == BuildingType.bakery).firstOrNull;
+    final spriteKey = lv >= 5
+        ? 'bakery_lv5'
+        : (lv >= 3 ? 'bakery_3d' : 'bakery_lv1');
+    final im = assets.get(spriteKey) ?? assets.get('bakery_3d');
     if (im == null) {
-      assets.load('bakery_3d');
+      assets.load(spriteKey);
       return;
     }
 
     final cx = size.x * 0.5;
     final baseY = size.y - 8.0;
     final baking = gameState.activeCraft != null;
-    double craftPct = -1.0;
-    if (baking && gameState.craftStartedAt != null && gameState.craftReadyAt != null) {
+    double barPct = -1.0;
+    if (activeC != null) {
+      barPct = activeC.progress(DateTime.now());
+    } else if (baking && gameState.craftStartedAt != null && gameState.craftReadyAt != null) {
       final tot = gameState.craftReadyAt!.difference(gameState.craftStartedAt!).inMilliseconds;
       final el = DateTime.now().difference(gameState.craftStartedAt!).inMilliseconds;
-      craftPct = tot > 0 ? (el / tot).clamp(0.0, 1.0) : 1.0;
+      barPct = tot > 0 ? (el / tot).clamp(0.0, 1.0) : 1.0;
     }
 
-    const bw = 114.0;
+    final bw = lv >= 5 ? 124.0 : (lv >= 3 ? 114.0 : 102.0);
     final bh = bw * (im.height / im.width);
     final topY = baseY - bh;
 
@@ -70,12 +77,12 @@ class BakeryComponent extends PositionComponent with TapCallbacks {
       Paint()..color = const Color(0x4A120904),
     );
 
-    // 2. Native Pixar-3D Stone Bakery Sprite
+    // 2. Native Pixar-3D Stone Bakery Sprite (Sv.1-2 -> Sv.3-4 -> Sv.5)
     paintImageRect(canvas, im, Rect.fromLTWH(cx - bw * 0.5, topY, bw, bh));
 
     // 3. Warm animated firelight pulse on the oven mouth (brighter while baking)
     final flick = 0.85 + sin(_time * (baking ? 13.0 : 6.5)) * 0.15;
-    final mouthCenter = Offset(cx + 12, topY + bh * 0.50);
+    final mouthCenter = Offset(cx + (lv >= 3 ? 12 : -8), topY + bh * 0.52);
     canvas.drawCircle(
       mouthCenter,
       (baking ? 28.0 : 16.0) * flick,
@@ -88,11 +95,11 @@ class BakeryComponent extends PositionComponent with TapCallbacks {
         ).createShader(Rect.fromCircle(center: mouthCenter, radius: 30)),
     );
 
-    // 4. Soft chimney smoke drifting from the brick chimney top
+    // 4. Soft chimney smoke drifting from the oven/chimney top
     final smokeCount = baking ? 4 : 2;
     for (int i = 0; i < smokeCount; i++) {
       final p = (_time * (baking ? 0.65 : 0.40) + i / smokeCount) % 1.0;
-      final sx = cx + 16 + p * 18 + sin(_time * 2.4 + i) * 3.5;
+      final sx = cx + (lv >= 3 ? 16 : 4) + p * 18 + sin(_time * 2.4 + i) * 3.5;
       final sy = topY + 6 - p * 32;
       canvas.drawCircle(
         Offset(sx, sy),
@@ -105,7 +112,7 @@ class BakeryComponent extends PositionComponent with TapCallbacks {
     if (baking) {
       for (int i = 0; i < 3; i++) {
         final sp = (_time * 0.8 + i * 0.33) % 1.0;
-        final ax = cx + 14 + (i - 1) * 9 + sin(_time * 3.0 + i) * 3.0;
+        final ax = cx + 12 + (i - 1) * 9 + sin(_time * 3.0 + i) * 3.0;
         final ay = topY + bh * 0.46 - sp * 28;
         canvas.drawCircle(
           Offset(ax, ay),
@@ -115,13 +122,18 @@ class BakeryComponent extends PositionComponent with TapCallbacks {
       }
     }
 
-    // 6. Crisp World Badge Pill
+    // 6. Crisp World Badge Pill (Sv.1–5, Construction, or Live Baking)
+    final label = activeC != null
+        ? '🏗️ Sv.${activeC.targetLevel}'
+        : (baking
+            ? '🔥 ${gameState.activeCraft!.output.icon} Sv.$lv'
+            : '🍞 Fırın Sv.$lv');
     paintWorldPill(
       canvas,
       Offset(cx, topY - 10),
-      baking ? '🔥 ${gameState.activeCraft!.output.icon} Pişiyor' : '🍞 Taş Fırın',
-      progress: craftPct,
-      highlight: baking,
+      label,
+      progress: barPct,
+      highlight: baking || activeC != null,
     );
   }
 }

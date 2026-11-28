@@ -540,9 +540,12 @@ class GameState extends ChangeNotifier {
       return false;
     }
     _spend(recipe.ingredients);
+    final bLv = buildingLevel(BuildingType.bakery);
+    final speedFactor = max(0.52, 1.0 - (bLv - 1) * 0.12);
+    final dur = Duration(milliseconds: (recipe.craftDuration.inMilliseconds * speedFactor).round());
     activeCraft = recipe;
     craftStartedAt = now;
-    craftReadyAt = now.add(recipe.craftDuration);
+    craftReadyAt = now.add(dur);
     _notifyToast('${recipe.output.icon} ${recipe.output.label} fırına verildi!');
     notifyListeners();
     return true;
@@ -647,6 +650,7 @@ class GameState extends ChangeNotifier {
       BuildingType.houses => {ResourceType.akce: lv * 80, ResourceType.wood: lv * 18, ResourceType.stone: lv * 14},
       BuildingType.depot => {ResourceType.akce: lv * 75, ResourceType.wood: lv * 18, ResourceType.stone: lv * 12},
       BuildingType.market => {ResourceType.akce: lv * 70, ResourceType.wood: lv * 14, ResourceType.stone: lv * 10},
+      BuildingType.bakery => {ResourceType.akce: lv * 70, ResourceType.wood: lv * 12, ResourceType.stone: lv * 16},
     };
   }
 

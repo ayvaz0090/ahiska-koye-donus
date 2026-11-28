@@ -289,6 +289,9 @@ class BuildingZoneComponent extends PositionComponent with TapCallbacks {
           }
         }
         break;
+
+      case BuildingType.bakery:
+        break;
     }
 
     // Grounded subtle tap highlight ring (zero regional jumping/scaling!)

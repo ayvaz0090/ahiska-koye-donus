@@ -33,7 +33,7 @@ extension ExileRegionX on ExileRegion {
 
 enum Gender { erkek, kadin }
 
-enum BuildingType { farm, wood, mine, apiary, houses, depot, market }
+enum BuildingType { farm, wood, mine, apiary, houses, depot, market, bakery }
 
 extension BuildingTypeX on BuildingType {
   String get label => switch (this) {
@@ -44,6 +44,7 @@ extension BuildingTypeX on BuildingType {
         BuildingType.houses => 'Köy Evleri & Meydan',
         BuildingType.depot => 'Köy Deposu',
         BuildingType.market => 'Köy Pazarı',
+        BuildingType.bakery => 'Ahıska Taş Fırını',
       };
 
   String get icon => switch (this) {
@@ -54,6 +55,7 @@ extension BuildingTypeX on BuildingType {
         BuildingType.houses => '🏠',
         BuildingType.depot => '🏚️',
         BuildingType.market => '🏪',
+        BuildingType.bakery => '🍞',
       };
 
   String get upgradeDesc => switch (this) {
@@ -64,6 +66,7 @@ extension BuildingTypeX on BuildingType {
         BuildingType.houses => 'Evler ve Köy Meydanı (kilimli bank, semaver, fener) birlikte gelişir',
         BuildingType.depot => 'Ambar kapasitesi 100 → 650 birime çıkar, taş-ahşap ambar açılır',
         BuildingType.market => 'Süslü Ahıska çarşısı & her seviyede +%15 satış ve sipariş kazancı',
+        BuildingType.bakery => 'Taş fırın mimarisi Sv.1 → Sv.5 gelişir, her seviyede pişirme %12 hızlanır',
       };
 }
 

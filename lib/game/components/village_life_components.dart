@@ -599,6 +599,7 @@ class ConstructionEffectsComponent extends PositionComponent {
     BuildingType.market: Offset(192, 495),
     BuildingType.depot: Offset(792, 600),
     BuildingType.apiary: Offset(1232, 670),
+    BuildingType.bakery: Offset(475, 438),
   };
 
   ConstructionEffectsComponent({required this.gameState})
