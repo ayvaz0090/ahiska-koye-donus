@@ -174,7 +174,7 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
               // 4. Subtle Toast Banner (max 1-2 lines)
               if (_shouldShowToast)
                 Positioned(
-                  top: MediaQuery.of(context).padding.top + 66,
+                  top: MediaQuery.of(context).padding.top + 112,
                   left: 24,
                   right: 24,
                   child: Center(
@@ -196,32 +196,54 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
                   ),
                 ),
 
-              // 5. Bottom-Left Compact Chat Panel (NOT fullscreen!) + Seed Picker
+              // 4b. Right-Edge Floating Camera Controls (+, -, Focus Character)
+              Positioned(
+                right: 12,
+                top: MediaQuery.of(context).size.height * 0.42,
+                child: _buildCameraControls(),
+              ),
+
+              // 5. Bottom-Left Compact Chat Panel (NOT fullscreen!) + Seed Picker (Responsive)
               Positioned(
                 left: 12,
                 bottom: MediaQuery.of(context).padding.bottom + 12,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_chatOpen) ...[
-                      _buildCompactChatBox(),
-                      const SizedBox(height: 8),
-                    ],
-                    Row(
+                child: Builder(
+                  builder: (context) {
+                    final compact = MediaQuery.of(context).size.width < 680;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _HudIconButton(
-                          icon: '💬',
-                          label: 'Sohbet',
-                          active: _chatOpen,
-                          onTap: () => setState(() => _chatOpen = !_chatOpen),
-                        ),
-                        const SizedBox(width: 8),
-                        _buildSeedPicker(),
+                        if (_chatOpen) ...[
+                          _buildCompactChatBox(),
+                          const SizedBox(height: 8),
+                        ],
+                        if (compact) ...[
+                          _buildSeedPicker(),
+                          const SizedBox(height: 6),
+                          _HudIconButton(
+                            icon: '💬',
+                            label: 'Sohbet',
+                            active: _chatOpen,
+                            onTap: () => setState(() => _chatOpen = !_chatOpen),
+                          ),
+                        ] else
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _HudIconButton(
+                                icon: '💬',
+                                label: 'Sohbet',
+                                active: _chatOpen,
+                                onTap: () => setState(() => _chatOpen = !_chatOpen),
+                              ),
+                              const SizedBox(width: 8),
+                              _buildSeedPicker(),
+                            ],
+                          ),
                       ],
-                    ),
-                  ],
+                    );
+                  },
                 ),
               ),
 
@@ -253,7 +275,7 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
                     _HudIconButton(
                       icon: '📋',
                       label: 'Sipariş',
-                      badge: '${gs.orders.length}',
+                      badge: gs.activeCraft != null ? '🔥' : '${gs.orders.length}',
                       onTap: () => _openOrdersKitchenSheet(initialTab: 0),
                     ),
                     const SizedBox(width: 8),
@@ -275,6 +297,42 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildCameraControls() {
+    return _FrostedPill(
+      borderRadius: 16,
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _camBtn(Icons.add_rounded, 'Yakınlaştır', _game.zoomIn),
+          const SizedBox(height: 4),
+          _camBtn(Icons.remove_rounded, 'Uzaklaştır', _game.zoomOut),
+          const SizedBox(height: 4),
+          _camBtn(Icons.my_location_rounded, 'Karaktere Odaklan', _game.focusCharacter),
+        ],
+      ),
+    );
+  }
+
+  Widget _camBtn(IconData icon, String tooltip, VoidCallback onTap) {
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: const Color(0x55000000),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0x55E5B454)),
+          ),
+          child: Icon(icon, color: const Color(0xFFFFE4A8), size: 17),
+        ),
+      ),
     );
   }
 
@@ -1181,17 +1239,18 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
       builder: (_) => StatefulBuilder(
         builder: (context, setModalState) {
           return DefaultTabController(
-            length: 2,
+            length: 3,
             initialIndex: initialTab,
             child: _SheetFrame(
-              title: '🎒 Ambar & Ahıska Mağazası',
+              title: '🎒 Ambar, Aletler & Mağaza',
               tabBar: const TabBar(
                 labelColor: Color(0xFFE5B454),
                 unselectedLabelColor: Color(0xFFD9BE95),
                 indicatorColor: Color(0xFFE5B454),
                 tabs: [
                   Tab(text: 'Köy Ambarı'),
-                  Tab(text: 'Kıyafet Mağazası'),
+                  Tab(text: 'Kıyafetler'),
+                  Tab(text: 'Köy Aletleri'),
                 ],
               ),
               child: AnimatedBuilder(
@@ -1370,6 +1429,27 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
                                         Text(o.desc,
                                             style: const TextStyle(
                                                 color: Color(0xFFD9BE95), fontSize: 11.5)),
+                                        if (o.speedBonusPct > 0) ...[
+                                          const SizedBox(height: 4),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 7, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0x3339A063),
+                                              borderRadius: BorderRadius.circular(6),
+                                              border: Border.all(
+                                                  color: const Color(0x8862E693)),
+                                            ),
+                                            child: Text(
+                                              '⚡ +%${o.speedBonusPct} Yürüyüş Hızı',
+                                              style: const TextStyle(
+                                                color: Color(0xFF9BF0AE),
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                   ),
@@ -1414,6 +1494,9 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
                           }),
                         ],
                       ),
+
+                      // Köy Aletleri & Ekipmanlar Tab (Live synced with Building Levels & Truck)
+                      _buildEquipmentTab(context),
                     ],
                   );
                 },
@@ -1422,6 +1505,154 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
           );
         },
       ),
+    );
+  }
+
+  Widget _buildEquipmentTab(BuildContext sheetContext) {
+    final farmLv = gs.buildingLevel(BuildingType.farm);
+    final woodLv = gs.buildingLevel(BuildingType.wood);
+    final mineLv = gs.buildingLevel(BuildingType.mine);
+    final apiaryLv = gs.buildingLevel(BuildingType.apiary);
+    final outfit = kOutfits
+        .where((o) => o.gender == gs.gender && o.id == gs.equippedOutfitId)
+        .firstOrNull;
+    final speedBonus = outfit?.speedBonusPct ?? 0;
+
+    final items = [
+      (
+        '🌾',
+        'Çelik Tırpan & Sulama Takımı',
+        'Tarla Sv.$farmLv ile otomatik gelişir • Hasat verimi ve parıltı artışı',
+        'Sv.$farmLv / 5',
+        BuildingType.farm,
+      ),
+      (
+        '🪓',
+        'Ahıska Baltası & Kereste Vinci',
+        'Keresteci Sv.$woodLv • Flame sahnesinde canlı odun kesim animasyonu',
+        'Sv.$woodLv / 5',
+        BuildingType.wood,
+      ),
+      (
+        '⛏️',
+        'Maden Kazması & Raylı Vagon',
+        'Maden Ocağı Sv.$mineLv • Maden rayında otomatik cevher vagonu',
+        'Sv.$mineLv / 5',
+        BuildingType.mine,
+      ),
+      (
+        '🐝',
+        'Arıcı Körüğü & Oymalı Kovanlar',
+        'Arıcılık Sv.$apiaryLv • Kovan çevresinde ${6 + apiaryLv} aktif arı',
+        'Sv.$apiaryLv / 5',
+        BuildingType.apiary,
+      ),
+      (
+        '🛻',
+        '1944 Ahıska Kamyoneti',
+        '10 aşamalı restorasyon • Canlı kaynak kıvılcımları ve ilerleme halkası',
+        '%${gs.truckPercent}',
+        null,
+      ),
+      (
+        '👕',
+        'Kıyafet Yürüyüş Hızı Bonusu',
+        outfit?.name ?? 'Başlangıç Görünümü',
+        '+%$speedBonus Hız',
+        null,
+      ),
+    ];
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(14),
+      itemCount: items.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      itemBuilder: (_, idx) {
+        final item = items[idx];
+        return Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF2B180E),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFF7B5230)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1A0E07),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0x66E5B454)),
+                ),
+                child: Text(item.$1, style: const TextStyle(fontSize: 22)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.$2,
+                      style: const TextStyle(
+                        color: Color(0xFFFFF3DC),
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      item.$3,
+                      style: const TextStyle(color: Color(0xFFD9BE95), fontSize: 11.5),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF4A2B18),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0x88E5B454)),
+                    ),
+                    child: Text(
+                      item.$4,
+                      style: const TextStyle(
+                        color: Color(0xFFFFE4A8),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  if (item.$5 != null && gs.buildingLevel(item.$5!) < 5) ...[
+                    const SizedBox(height: 5),
+                    GestureDetector(
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        _openBuildingsSheet();
+                      },
+                      child: const Text(
+                        'Yükselt →',
+                        style: TextStyle(
+                          color: Color(0xFF9BF0AE),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -1646,7 +1877,10 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
           ),
         ),
       ),
-    );
+    ).whenComplete(() {
+      relNameCtrl.dispose();
+      relTypeCtrl.dispose();
+    });
   }
 }
 

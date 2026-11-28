@@ -63,7 +63,10 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
       VillageMapComponent(
         gameState: gameState,
         assets: _assets,
-        onGroundTapped: (pos) => _character.walkTo(pos),
+        onGroundTapped: (pos) {
+          _character.walkTo(pos);
+          world.add(GroundTapRippleComponent(worldPos: pos));
+        },
       ),
       BuildingZoneComponent(
         building: BuildingType.farm,
@@ -167,6 +170,9 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
       ),
       ChimneySmokeComponent(gameState: gameState),
       ApiaryBeesComponent(gameState: gameState),
+      ConstructionEffectsComponent(gameState: gameState),
+      BakeryOvenAuraComponent(gameState: gameState),
+      AtmosphericSunbeamComponent(),
       SkyBirdsComponent(),
       _harvestSparkles,
     ]);
@@ -318,6 +324,25 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
     final dy = info.scrollDelta.global.y;
     _userZoom = (_userZoom * (dy > 0 ? 0.94 : 1.06)).clamp(1.0, 2.2);
     camera.viewfinder.zoom = _baseCoverZoom * _userZoom;
+    _clampCamera();
+  }
+
+  void zoomIn() {
+    _userZoom = (_userZoom * 1.18).clamp(1.0, 2.2);
+    camera.viewfinder.zoom = _baseCoverZoom * _userZoom;
+    _clampCamera();
+  }
+
+  void zoomOut() {
+    _userZoom = (_userZoom / 1.18).clamp(1.0, 2.2);
+    camera.viewfinder.zoom = _baseCoverZoom * _userZoom;
+    _clampCamera();
+  }
+
+  void focusCharacter() {
+    _userZoom = 1.15;
+    camera.viewfinder.zoom = _baseCoverZoom * _userZoom;
+    camera.viewfinder.position = _character.position.clone();
     _clampCamera();
   }
 

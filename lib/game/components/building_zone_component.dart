@@ -156,15 +156,17 @@ class BuildingZoneComponent extends PositionComponent with TapCallbacks {
 
   @override
   void render(Canvas canvas) {
-    if (gameState.region != ExileRegion.kazakistan) {
-      _renderBadgeOnly(canvas, DateTime.now());
-      return;
-    }
-
     final now = DateTime.now();
     final underConst = gameState.constructions.any((c) => c.building == building);
     final lv = gameState.buildingLevel(building);
     final mow = _emptyRemain(now);
+
+    if (gameState.region != ExileRegion.kazakistan) {
+      // Full interactive animations & visual feedback for Özbekistan & Kırgızistan too!
+      _renderNonKazakhstanOverlays(canvas, lv, underConst);
+      _renderBadgeOnly(canvas, now);
+      return;
+    }
 
     // Subtle tap bounce feedback
     if (_tapPulse > 0) {
@@ -362,6 +364,52 @@ class BuildingZoneComponent extends PositionComponent with TapCallbacks {
 
     if (_tapPulse > 0) canvas.restore();
     _renderBadgeOnly(canvas, now);
+  }
+
+  void _renderNonKazakhstanOverlays(Canvas canvas, int lv, bool underConst) {
+    if (underConst) return;
+    final center = Offset(size.x * 0.5, size.y * 0.54);
+    final slot = switch (building) {
+      BuildingType.farm => gameState.farmSlot,
+      BuildingType.wood => gameState.woodSlot,
+      BuildingType.mine => gameState.mineSlot,
+      BuildingType.apiary => gameState.apiarySlot,
+      _ => null,
+    };
+
+    if (slot != null && slot.status == ProdStatus.ready) {
+      final pulse = 0.78 + sin(_time * 3.4) * 0.22;
+      canvas.drawOval(
+        Rect.fromCenter(center: center, width: size.x * 0.42 * pulse, height: size.y * 0.34 * pulse),
+        Paint()
+          ..shader = const RadialGradient(
+            colors: [Color(0x44FFE07D), Color(0x00FFE07D)],
+          ).createShader(
+            Rect.fromCenter(center: center, width: size.x * 0.46, height: size.y * 0.38),
+          ),
+      );
+    }
+
+    if (building == BuildingType.wood && gameState.woodSlot.status == ProdStatus.working) {
+      final idx = (_time * 7.5).floor() % 10;
+      final im = assets.get('woodchop10_$idx');
+      if (im != null) {
+        const ww = 72.0;
+        final wh = ww * (im.height / im.width);
+        paintImageRect(canvas, im, Rect.fromLTWH(center.dx - ww * 0.5, center.dy - wh * 0.58, ww, wh));
+      }
+    } else if (building == BuildingType.mine && gameState.mineSlot.status == ProdStatus.working) {
+      final phase = (_time * 0.36) % 1.0;
+      final railPos = phase < 0.5 ? (1.0 - phase * 2.0) : (phase - 0.5) * 2.0;
+      final im = assets.get(phase < 0.5 ? 'minecart_empty_3d' : 'minecart_3d');
+      if (im != null) {
+        final cx = center.dx + 40.0 - railPos * 90.0;
+        final cy = center.dy - 15.0 + railPos * 42.0;
+        const cw = 46.0;
+        final ch = cw * (im.height / im.width);
+        paintImageRect(canvas, im, Rect.fromLTWH(cx - cw * 0.5, cy - ch * 0.52, cw, ch));
+      }
+    }
   }
 
   void _renderBadgeOnly(Canvas canvas, DateTime now) {

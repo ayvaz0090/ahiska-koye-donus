@@ -110,10 +110,12 @@ class CampfireComponent extends PositionComponent with TapCallbacks {
 }
 
 /// Self-contained 10-stage 1944 Pickup Truck component on the flat hangar driveway.
+/// Displays live welding sparks and a world-space progress bar during active repair.
 class TruckComponent extends PositionComponent with TapCallbacks {
   final GameState gameState;
   final VillageAssetCache assets;
   final void Function(Vector2 walkTarget) onTapped;
+  double _time = 0.0;
 
   TruckComponent({
     required this.gameState,
@@ -127,6 +129,12 @@ class TruckComponent extends PositionComponent with TapCallbacks {
         );
 
   @override
+  void update(double dt) {
+    super.update(dt);
+    _time += dt;
+  }
+
+  @override
   void onTapUp(TapUpEvent event) => onTapped(Vector2(600, 660));
 
   @override
@@ -137,21 +145,63 @@ class TruckComponent extends PositionComponent with TapCallbacks {
     const tw = 122.0;
     final th = tw * (im.height / im.width);
     final topY = size.y - th;
+
+    final repairing = gameState.truckRepairStart != null && gameState.truckRepairEnd != null;
+    double repairPct = -1.0;
+    if (repairing) {
+      final tot = gameState.truckRepairEnd!.difference(gameState.truckRepairStart!).inMilliseconds;
+      final el = DateTime.now().difference(gameState.truckRepairStart!).inMilliseconds;
+      repairPct = tot > 0 ? (el / tot).clamp(0.0, 1.0) : 1.0;
+    }
+
+    // Golden victory aura when 100% restored
+    if (gameState.isTruckRestored) {
+      final pulse = 0.78 + sin(_time * 3.0) * 0.22;
+      final c = Offset(size.x * 0.5, size.y - th * 0.42);
+      canvas.drawCircle(
+        c,
+        58 * pulse,
+        Paint()
+          ..shader = const RadialGradient(
+            colors: [Color(0x44FFE07D), Color(0x00FFE07D)],
+          ).createShader(Rect.fromCircle(center: c, radius: 58 * pulse)),
+      );
+    }
+
     canvas.drawOval(
       Rect.fromCenter(center: Offset(size.x * 0.5, size.y - th * 0.18), width: tw * 0.68, height: th * 0.22),
       Paint()..color = const Color(0x38120A04),
     );
     paintImageRect(canvas, im, Rect.fromLTWH((size.x - tw) * 0.5, topY, tw, th));
+
+    // Live welding & wrench sparks during active truck stage restoration
+    if (repairing) {
+      final sparkOrigin = Offset(size.x * 0.54, topY + th * 0.46);
+      for (int i = 0; i < 6; i++) {
+        final phase = (_time * 4.2 + i * 0.31) % 1.0;
+        final ang = -pi * 0.85 + (i / 5.0) * pi * 0.7 + sin(_time * 7 + i) * 0.2;
+        final dist = phase * 26.0;
+        final sx = sparkOrigin.dx + cos(ang) * dist;
+        final sy = sparkOrigin.dy + sin(ang) * dist + phase * phase * 10.0;
+        canvas.drawCircle(
+          Offset(sx, sy),
+          2.6 * (1.0 - phase),
+          Paint()..color = Color.fromRGBO(255, 222, 110, (1.0 - phase) * 0.95),
+        );
+      }
+    }
+
     paintWorldPill(
       canvas,
       Offset(size.x * 0.5, topY - 12),
-      '🛻 %${gameState.truckPercent}',
-      highlight: gameState.isTruckRestored,
+      repairing ? '🔧 Onarılıyor...' : '🛻 %${gameState.truckPercent}',
+      progress: repairPct,
+      highlight: gameState.isTruckRestored || repairing,
     );
   }
 }
 
-/// Self-contained Bridge Fishing Dock + natural-scale swimming 3D trout (left river only).
+/// Self-contained Bridge Fishing Dock + natural-scale swimming 3D trout + water ripples.
 class FishingRiverComponent extends PositionComponent with TapCallbacks {
   final GameState gameState;
   final VillageAssetCache assets;
@@ -175,8 +225,22 @@ class FishingRiverComponent extends PositionComponent with TapCallbacks {
 
   @override
   void render(Canvas canvas) {
-    if (gameState.region != ExileRegion.kazakistan) return;
-    paintImageRect(canvas, assets.get('patch_kaz_fishing_dock'), Rect.fromLTWH(0, 0, size.x, size.y));
+    if (gameState.region == ExileRegion.kazakistan) {
+      paintImageRect(canvas, assets.get('patch_kaz_fishing_dock'), Rect.fromLTWH(0, 0, size.x, size.y));
+    }
+
+    // Gentle animated river water ripples
+    for (int r = 0; r < 3; r++) {
+      final rp = (_time * 0.45 + r * 0.33) % 1.0;
+      final center = Offset(72.0 + r * 44.0, 92.0 + (r % 2) * 26.0);
+      canvas.drawOval(
+        Rect.fromCenter(center: center, width: 12.0 + rp * 34.0, height: 4.0 + rp * 11.0),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1
+          ..color = Color.fromRGBO(210, 240, 255, (1.0 - rp) * 0.38),
+      );
+    }
 
     final fishIm = assets.get('fish_3d');
     if (fishIm != null) {

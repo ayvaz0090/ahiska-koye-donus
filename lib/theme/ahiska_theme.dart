@@ -1,25 +1,30 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 
 class AhiskaColors {
-  static const Color walnutDark = Color(0xFF2E1A0F);
-  static const Color walnut = Color(0xFF4A2B18);
-  static const Color walnutLight = Color(0xFF6B4226);
-  static const Color brassGold = Color(0xFFE5B454);
+  static const Color obsidian = Color(0xFF120905);
+  static const Color walnutDeep = Color(0xFF1C0F08);
+  static const Color walnutDark = Color(0xFF2B170D);
+  static const Color walnut = Color(0xFF422515);
+  static const Color walnutLight = Color(0xFF633B22);
+  static const Color brassGold = Color(0xFFE8B956);
+  static const Color brassBright = Color(0xFFFFDE8A);
   static const Color brassDeep = Color(0xFFB57A24);
-  static const Color kilimCrimson = Color(0xFF8F1D21);
+  static const Color kilimCrimson = Color(0xFF9C2327);
   static const Color emerald = Color(0xFF2B7A4B);
-  static const Color emeraldBright = Color(0xFF39A063);
-  static const Color parchment = Color(0xFFF6ECDA);
+  static const Color emeraldBright = Color(0xFF3CAE6B);
+  static const Color parchment = Color(0xFFF7EEDD);
+  static const Color parchmentSoft = Color(0xFFDDC59E);
   static const Color parchmentDark = Color(0xFFE5D4B3);
-  static const Color inkDark = Color(0xFF26160C);
+  static const Color inkDark = Color(0xFF241309);
 }
 
 class AhiskaTheme {
   static TextStyle titleStyle({
-    Color color = AhiskaColors.inkDark,
+    Color color = AhiskaColors.parchment,
     double fontSize = 16,
-    FontWeight fontWeight = FontWeight.w700,
-    double letterSpacing = 0.5,
+    FontWeight fontWeight = FontWeight.w800,
+    double letterSpacing = 0.4,
     List<Shadow>? shadows,
   }) {
     return TextStyle(
@@ -35,20 +40,79 @@ class AhiskaTheme {
   static ThemeData build() {
     final base = ThemeData(
       useMaterial3: true,
+      brightness: Brightness.dark,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: AhiskaColors.emerald,
-        brightness: Brightness.light,
-        primary: AhiskaColors.emerald,
-        secondary: AhiskaColors.brassGold,
-        surface: AhiskaColors.parchment,
+        seedColor: AhiskaColors.brassGold,
+        brightness: Brightness.dark,
+        primary: AhiskaColors.brassGold,
+        onPrimary: AhiskaColors.inkDark,
+        secondary: AhiskaColors.emeraldBright,
+        onSecondary: Colors.white,
+        surface: AhiskaColors.walnutDark,
+        onSurface: AhiskaColors.parchment,
       ),
-      scaffoldBackgroundColor: AhiskaColors.walnutDark,
+      scaffoldBackgroundColor: AhiskaColors.obsidian,
     );
 
     return base.copyWith(
       textTheme: base.textTheme.apply(
-        bodyColor: AhiskaColors.inkDark,
-        displayColor: AhiskaColors.inkDark,
+        bodyColor: AhiskaColors.parchment,
+        displayColor: AhiskaColors.parchment,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AhiskaColors.walnutDeep,
+        labelStyle: const TextStyle(
+          color: AhiskaColors.brassGold,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+        ),
+        hintStyle: const TextStyle(
+          color: Color(0x88DDC59E),
+          fontSize: 13,
+        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0x66E8B956), width: 1.2),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AhiskaColors.brassBright, width: 1.8),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AhiskaColors.emerald,
+          foregroundColor: AhiskaColors.parchment,
+          disabledBackgroundColor: const Color(0xFF3E342D),
+          disabledForegroundColor: const Color(0x88DDC59E),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: Color(0x88E8B956), width: 1.2),
+          ),
+          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AhiskaColors.brassBright,
+          side: const BorderSide(color: Color(0x99E8B956), width: 1.3),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: AhiskaColors.walnutDark,
+        contentTextStyle: const TextStyle(
+          color: AhiskaColors.parchment,
+          fontWeight: FontWeight.w700,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: AhiskaColors.brassGold, width: 1.2),
+        ),
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }
@@ -59,6 +123,7 @@ class WoodButton extends StatelessWidget {
   final IconData? icon;
   final VoidCallback? onTap;
   final bool primary;
+  final bool gold;
   final bool compact;
 
   const WoodButton({
@@ -67,22 +132,31 @@ class WoodButton extends StatelessWidget {
     this.icon,
     this.onTap,
     this.primary = false,
+    this.gold = false,
     this.compact = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final gradient = primary
+    final gradient = gold
         ? const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [AhiskaColors.emeraldBright, AhiskaColors.emerald],
+            colors: [Color(0xFFF5C85E), Color(0xFFD69828)],
           )
-        : const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [AhiskaColors.walnutLight, AhiskaColors.walnut],
-          );
+        : primary
+            ? const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [AhiskaColors.emeraldBright, AhiskaColors.emerald],
+              )
+            : const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [AhiskaColors.walnutLight, AhiskaColors.walnut],
+              );
+
+    final textColor = gold ? AhiskaColors.inkDark : AhiskaColors.parchment;
 
     return Material(
       color: Colors.transparent,
@@ -91,19 +165,19 @@ class WoodButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         child: Container(
           padding: EdgeInsets.symmetric(
-            horizontal: compact ? 14 : 22,
-            vertical: compact ? 10 : 14,
+            horizontal: compact ? 14 : 20,
+            vertical: compact ? 9 : 13,
           ),
           decoration: BoxDecoration(
             gradient: onTap == null
-                ? LinearGradient(
-                    colors: [Colors.grey.shade600, Colors.grey.shade700],
+                ? const LinearGradient(
+                    colors: [Color(0xFF4A423C), Color(0xFF352F2B)],
                   )
                 : gradient,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: AhiskaColors.brassGold,
-              width: 2.2,
+              color: gold ? const Color(0xFFFFF0B8) : AhiskaColors.brassGold,
+              width: 1.8,
             ),
             boxShadow: const [
               BoxShadow(
@@ -118,23 +192,64 @@ class WoodButton extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (icon != null) ...[
-                Icon(icon, color: AhiskaColors.parchment, size: compact ? 18 : 22),
-                const SizedBox(width: 8),
+                Icon(icon, color: textColor, size: compact ? 17 : 20),
+                const SizedBox(width: 7),
               ],
               Text(
                 label,
                 style: AhiskaTheme.titleStyle(
-                  color: AhiskaColors.parchment,
-                  fontSize: compact ? 13 : 16,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.6,
-                  shadows: const [
-                    Shadow(color: Colors.black54, offset: Offset(0, 1.5), blurRadius: 2),
-                  ],
+                  color: textColor,
+                  fontSize: compact ? 13 : 15,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.4,
+                  shadows: gold
+                      ? null
+                      : const [
+                          Shadow(color: Colors.black54, offset: Offset(0, 1.5), blurRadius: 2),
+                        ],
                 ),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class AhiskaGlassPanel extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double borderRadius;
+  final Color borderColor;
+  final Color backgroundColor;
+
+  const AhiskaGlassPanel({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(10),
+    this.borderRadius = 20,
+    this.borderColor = const Color(0x99E8B956),
+    this.backgroundColor = const Color(0xD2201108),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: backgroundColor,
+            borderRadius: BorderRadius.circular(borderRadius),
+            border: Border.all(color: borderColor, width: 1.3),
+            boxShadow: const [
+              BoxShadow(color: Color(0x66000000), blurRadius: 12, offset: Offset(0, 4)),
+            ],
+          ),
+          child: child,
         ),
       ),
     );

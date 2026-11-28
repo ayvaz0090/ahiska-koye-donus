@@ -930,3 +930,238 @@ class HarvestSparklesComponent extends PositionComponent {
     canvas.drawPath(path, Paint()..color = color);
   }
 }
+
+/// 6. İnşaat Unsurları — Live animated scaffolding, rising sawdust/stone dust,
+///    rhythmic hammer sparks, and world-space radial progress ring over any
+///    building currently under construction (all 3 exile regions!).
+class ConstructionEffectsComponent extends PositionComponent {
+  final GameState gameState;
+  double _time = 0.0;
+
+  static const Map<BuildingType, Offset> _buildingCenters = {
+    BuildingType.farm: Offset(256, 325),
+    BuildingType.houses: Offset(684, 185),
+    BuildingType.mine: Offset(1120, 220),
+    BuildingType.wood: Offset(1216, 345),
+    BuildingType.market: Offset(192, 495),
+    BuildingType.depot: Offset(792, 600),
+    BuildingType.apiary: Offset(1232, 670),
+  };
+
+  ConstructionEffectsComponent({required this.gameState})
+      : super(position: Vector2.zero(), size: Vector2(1440, 810), priority: 860);
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    _time += dt;
+  }
+
+  @override
+  void render(Canvas canvas) {
+    if (gameState.constructions.isEmpty) return;
+    final now = DateTime.now();
+
+    for (final c in gameState.constructions) {
+      final center = _buildingCenters[c.building];
+      if (center == null) continue;
+      final prog = c.progress(now);
+
+      // 1. Timber scaffolding frame outline
+      final scaffoldRect = Rect.fromCenter(center: center, width: 126, height: 74);
+      final beamPaint = Paint()
+        ..color = const Color(0xBB8D5A2B)
+        ..strokeWidth = 3.2
+        ..style = PaintingStyle.stroke;
+      canvas.drawRect(scaffoldRect, beamPaint);
+      // Cross braces
+      canvas.drawLine(scaffoldRect.topLeft, scaffoldRect.bottomRight,
+          beamPaint..strokeWidth = 1.6);
+      canvas.drawLine(scaffoldRect.topRight, scaffoldRect.bottomLeft, beamPaint);
+
+      // 2. Rising construction dust puffs
+      for (int i = 0; i < 4; i++) {
+        final phase = (_time * 0.9 + i * 0.25) % 1.0;
+        final dx = center.dx + sin(i * 2.1 + _time) * 38.0;
+        final dy = center.dy + 26.0 - phase * 42.0;
+        canvas.drawCircle(
+          Offset(dx, dy),
+          8.0 + phase * 14.0,
+          Paint()..color = Color.fromRGBO(228, 206, 174, (1.0 - phase) * 0.34),
+        );
+      }
+
+      // 3. Rhythmic golden hammer sparks
+      final strike = (_time * 2.6) % 1.0;
+      if (strike < 0.45) {
+        final f = strike / 0.45;
+        for (int s = 0; s < 5; s++) {
+          final ang = -pi * 0.9 + (s / 4.0) * pi * 0.8;
+          final r = f * 24.0;
+          canvas.drawCircle(
+            Offset(center.dx + cos(ang) * r, center.dy - 12.0 + sin(ang) * r),
+            2.5 * (1.0 - f),
+            Paint()..color = Color.fromRGBO(255, 224, 112, (1.0 - f) * 0.95),
+          );
+        }
+      }
+
+      // 4. World-space radial progress medallion
+      final ringCenter = Offset(center.dx, center.dy - 48);
+      canvas.drawCircle(ringCenter, 17, Paint()..color = const Color(0xDD1C0F08));
+      canvas.drawCircle(
+        ringCenter,
+        15,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.0
+          ..color = const Color(0x44FFFFFF),
+      );
+      canvas.drawArc(
+        Rect.fromCircle(center: ringCenter, radius: 15),
+        -pi / 2,
+        pi * 2 * prog.clamp(0.05, 1.0),
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.2
+          ..strokeCap = StrokeCap.round
+          ..color = const Color(0xFF62E693),
+      );
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '${(prog * 100).round()}%',
+          style: const TextStyle(
+            color: Color(0xFFFFF3DC),
+            fontSize: 9.0,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(ringCenter.dx - tp.width * 0.5, ringCenter.dy - tp.height * 0.5));
+    }
+  }
+}
+
+/// 7. Fırın Ocağı Parıltısı & Ekmek Buharı — Warm hearth glow and rising aroma
+///    wisps on the Village Market/Bakery whenever Ahıska Kitchen is crafting!
+class BakeryOvenAuraComponent extends PositionComponent {
+  final GameState gameState;
+  double _time = 0.0;
+
+  BakeryOvenAuraComponent({required this.gameState})
+      : super(position: Vector2(188, 488), size: Vector2(120, 120), anchor: Anchor.center, priority: 496);
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    _time += dt;
+  }
+
+  @override
+  void render(Canvas canvas) {
+    if (gameState.activeCraft == null) return;
+    final flick = 0.84 + sin(_time * 8.5) * 0.16;
+    final center = Offset(size.x * 0.5, size.y * 0.58);
+
+    // Warm golden-orange bakery oven glow
+    canvas.drawCircle(
+      center,
+      46 * flick,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [Color(0x55FFAE36), Color(0x00FF7B00)],
+        ).createShader(Rect.fromCircle(center: center, radius: 46 * flick)),
+    );
+
+    // Rising fresh-bread aroma steam waves
+    for (int i = 0; i < 3; i++) {
+      final p = (_time * 0.7 + i * 0.33) % 1.0;
+      final sx = center.dx + (i - 1) * 14.0 + sin(_time * 3.0 + i) * 5.0;
+      final sy = center.dy - 14.0 - p * 44.0;
+      canvas.drawCircle(
+        Offset(sx, sy),
+        4.0 + p * 8.0,
+        Paint()..color = Color.fromRGBO(255, 244, 214, (1.0 - p) * 0.42),
+      );
+    }
+  }
+}
+
+/// 8. Zemin Dokunma Dalgası — Tactile golden ripple ring when tapping ground to walk.
+class GroundTapRippleComponent extends PositionComponent {
+  double _elapsed = 0.0;
+  static const double _duration = 0.55;
+
+  GroundTapRippleComponent({required Vector2 worldPos})
+      : super(position: worldPos, priority: 35);
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    _elapsed += dt;
+    if (_elapsed >= _duration) {
+      removeFromParent();
+    }
+  }
+
+  @override
+  void render(Canvas canvas) {
+    final t = (_elapsed / _duration).clamp(0.0, 1.0);
+    final alpha = (1.0 - t) * 0.85;
+    final rx = 8.0 + t * 28.0;
+    final ry = 4.0 + t * 13.0;
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset.zero, width: rx * 2, height: ry * 2),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2 * (1.0 - t * 0.5)
+        ..color = Color.fromRGBO(255, 224, 122, alpha),
+    );
+  }
+}
+
+/// 9. Atmosferik Gün Işığı — Gentle golden-hour sunbeams & warm ambient glow
+///    giving the entire 1440x810 isometric village rich cinematic depth.
+class AtmosphericSunbeamComponent extends PositionComponent {
+  double _time = 0.0;
+
+  AtmosphericSunbeamComponent()
+      : super(position: Vector2.zero(), size: Vector2(1440, 810), priority: 1450);
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    _time += dt;
+  }
+
+  @override
+  void render(Canvas canvas) {
+    final sway = sin(_time * 0.35) * 18.0;
+    // Soft diagonal warm morning/golden-hour sunbeams from top-left
+    for (int i = 0; i < 3; i++) {
+      final bx = 180.0 + i * 390.0 + sway;
+      final path = Path()
+        ..moveTo(bx, 0)
+        ..lineTo(bx + 145, 0)
+        ..lineTo(bx + 365, 810)
+        ..lineTo(bx + 170, 810)
+        ..close();
+      canvas.drawPath(
+        path,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0x14FFE6A8),
+              Color(0x08FFD97D),
+              Color(0x00FFD97D),
+            ],
+          ).createShader(const Rect.fromLTWH(0, 0, 1440, 810)),
+      );
+    }
+  }
+}
+

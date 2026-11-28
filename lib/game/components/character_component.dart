@@ -47,6 +47,14 @@ class CharacterComponent extends PositionComponent with TapCallbacks {
   @override
   void onTapUp(TapUpEvent event) => onTapped();
 
+  double get _outfitSpeedMultiplier {
+    final outfit = kOutfits
+        .where((o) => o.gender == gameState.gender && o.id == gameState.equippedOutfitId)
+        .firstOrNull;
+    final bonusPct = outfit?.speedBonusPct ?? 0;
+    return 1.0 + (bonusPct / 100.0);
+  }
+
   @override
   void update(double dt) {
     super.update(dt);
@@ -57,7 +65,8 @@ class CharacterComponent extends PositionComponent with TapCallbacks {
     if (dist > 4.0) {
       _isWalking = true;
       if (delta.x.abs() > 2.0) _facingLeft = delta.x < 0;
-      final step = min(dist, dt * 235.0);
+      final walkSpeed = 235.0 * _outfitSpeedMultiplier;
+      final step = min(dist, dt * walkSpeed);
       position.add(delta.normalized() * step);
     } else {
       position.setFrom(_target);
@@ -95,7 +104,7 @@ class CharacterComponent extends PositionComponent with TapCallbacks {
 
     if (_isWalking) {
       if (gameState.has10FrameWalkSheet && assets.has('walk10_m_0')) {
-        final idx = (_time * 10.0).floor() % 10;
+        final idx = (_time * 10.0 * _outfitSpeedMultiplier).floor() % 10;
         charKey = 'walk10_m_$idx';
       } else if (gameState.equippedOutfitId == 'base' &&
           gameState.gender == Gender.kadin &&
@@ -105,9 +114,10 @@ class CharacterComponent extends PositionComponent with TapCallbacks {
         charKey = 'walk_f_$idx';
       } else {
         // Universal smooth stride animation for all 40 characters & shop outfits
-        walkBob = sin(_time * 13.0).abs() * 5.5;
-        tiltRad = sin(_time * 13.0) * 0.065;
-        scaleY = 1.0 - sin(_time * 13.0).abs() * 0.03;
+        final strideFreq = 13.0 * _outfitSpeedMultiplier;
+        walkBob = sin(_time * strideFreq).abs() * 5.5;
+        tiltRad = sin(_time * strideFreq) * 0.065;
+        scaleY = 1.0 - sin(_time * strideFreq).abs() * 0.03;
       }
     } else if (atBench) {
       if (gameState.has10FrameTeaSheet) {
@@ -129,13 +139,17 @@ class CharacterComponent extends PositionComponent with TapCallbacks {
     final cx = size.x * 0.5;
     final cy = size.y + (atBench && !gameState.has10FrameTeaSheet ? 6.0 : 0.0);
 
-    // Subtle footstep dust puffs while walking
+    // Subtle footstep dust puffs & golden outfit speed shimmer while walking
     if (_isWalking) {
       final puffT = (_time * 4.0) % 1.0;
+      final isBoosted = gameState.equippedOutfitId != 'base';
       canvas.drawCircle(
         Offset(cx + (_facingLeft ? 10 : -10), cy - 4 - puffT * 8),
         3.5 + puffT * 4.5,
-        Paint()..color = Color.fromRGBO(235, 215, 180, (1.0 - puffT) * 0.42),
+        Paint()
+          ..color = isBoosted
+              ? Color.fromRGBO(255, 224, 118, (1.0 - puffT) * 0.52)
+              : Color.fromRGBO(235, 215, 180, (1.0 - puffT) * 0.42),
       );
     }
 
