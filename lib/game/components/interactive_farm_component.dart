@@ -4,22 +4,22 @@ import 'package:flame/events.dart';
 import 'package:flutter/material.dart';
 import '../../models/game_models.dart';
 import '../../state/game_state.dart';
+import 'asset_cache.dart';
 import 'building_zone_component.dart';
 
 enum FarmToolMode { seed, sickle }
 
-class _SoilPlot {
-  final int row;
-  final int col;
-  final Offset center; // local coordinates inside InteractiveFarmComponent
+class _FarmBed {
+  final int index;
+  final List<Offset> polygon; // 4 exact corners of the Pixar-3D wooden soil bed (in 512x288 coords)
+  final Offset center;
   ResourceType? crop;
   DateTime? plantedAt;
   DateTime? readyAt;
-  double bounce = 0.0;
 
-  _SoilPlot({
-    required this.row,
-    required this.col,
+  _FarmBed({
+    required this.index,
+    required this.polygon,
     required this.center,
   });
 
@@ -33,6 +33,33 @@ class _SoilPlot {
   }
 
   bool isReady(DateTime now) => crop != null && progress(now) >= 1.0;
+
+  /// Exact point-in-polygon hit test matching the wooden soil bed.
+  bool contains(Offset p) {
+    bool inside = false;
+    for (int i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      final xi = polygon[i].dx, yi = polygon[i].dy;
+      final xj = polygon[j].dx, yj = polygon[j].dy;
+      final intersect = ((yi > p.dy) != (yj > p.dy)) &&
+          (p.dx < (xj - xi) * (p.dy - yi) / ((yj - yi) == 0 ? 0.0001 : (yj - yi)) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  /// Clip path expanded slightly upward so tall golden wheat stalks peek naturally over the wooden frame.
+  Path buildClipPath({double topLift = 24.0}) {
+    final p0 = Offset(polygon[0].dx, polygon[0].dy - topLift);
+    final p1 = Offset(polygon[1].dx + 4, polygon[1].dy - topLift * 0.45);
+    final p2 = Offset(polygon[2].dx, polygon[2].dy + 4);
+    final p3 = Offset(polygon[3].dx - 4, polygon[3].dy - topLift * 0.45);
+    return Path()
+      ..moveTo(p0.dx, p0.dy)
+      ..lineTo(p1.dx, p1.dy)
+      ..lineTo(p2.dx, p2.dy)
+      ..lineTo(p3.dx, p3.dy)
+      ..close();
+  }
 }
 
 class _FlyingCropParticle {
@@ -57,12 +84,14 @@ class _FlyingCropParticle {
   });
 }
 
-/// 3D Isometric Interactive Soil Plot Grid with Hay Day-style:
-///  - Swipe-to-Harvest with a gleaming 3D curved steel Sickle (Orak) + slash arc
-///  - Swipe-to-Plant with a floating Seed Pouch scattering golden seeds
-///  - 5 distinct 3D visual growth stages per individual soil plot (empty -> planted -> sprouts -> ripening -> ready)
+/// 100% Native Pixar-3D Interactive Farm Component.
+/// Aligns pixel-for-pixel with the 4 wooden-framed soil beds inside `patch_kaz_farm_empty.webp`
+/// (`position: (0, 175), size: (512, 288)`), clipping the real Pixar-3D stage sprites
+/// (`s2_sprouts`, `s4_ripening`, `golden`) per bed — ZERO flat brown boxes!
+/// Supports Hay Day-style swipe-to-harvest with a curved steel Sickle (Orak) and swipe-to-plant Seed Pouch!
 class InteractiveFarmComponent extends PositionComponent with TapCallbacks, DragCallbacks {
   final GameState gameState;
+  final VillageAssetCache assets;
   final VoidCallback onFarmTapped;
   final void Function(Vector2 worldPos) onPlotHarvested;
 
@@ -71,95 +100,84 @@ class InteractiveFarmComponent extends PositionComponent with TapCallbacks, Drag
   Offset? _dragPos;
   final List<Offset> _slashTrail = [];
   final List<_FlyingCropParticle> _particles = [];
-  final List<_SoilPlot> _plots = [];
+  final List<_FarmBed> _beds = [];
   final Random _rng = Random(1944);
   double _time = 0.0;
-
-  static const double _tileHalfW = 38.0;
-  static const double _tileHalfH = 20.0;
-  static const double _soilDepth = 8.0;
 
   bool get isDraggingTool => _isDragging;
 
   int get readyPlotCount {
     final now = DateTime.now();
-    return _plots.where((p) => p.isReady(now)).length;
+    return _beds.where((b) => b.isReady(now)).length;
   }
-
-  int get emptyPlotCount => _plots.where((p) => p.isEmpty).length;
 
   InteractiveFarmComponent({
     required this.gameState,
+    required this.assets,
     required this.onFarmTapped,
     required this.onPlotHarvested,
   }) : super(
-          position: Vector2(68, 224),
-          size: Vector2(368, 206),
+          position: Vector2(0, 175),
+          size: Vector2(512, 288),
           priority: 28,
         ) {
-    _initPlots();
+    _initBeds();
   }
 
-  void _initPlots() {
-    // 4x3 isometric diamond grid centered cleanly inside (368 x 206)
-    const originX = 184.0;
-    const originY = 48.0;
-    const stepX = 39.0;
-    const stepY = 20.5;
-    final now = DateTime.now();
+  void _initBeds() {
+    // Exact pixel coordinates of the 4 Pixar-3D wooden-framed soil beds in 512x288 patch_kaz_farm_empty.webp
+    final defs = <List<Offset>>[
+      // Bed 0: Top-Center wooden bed
+      const [Offset(206, 56), Offset(300, 92), Offset(209, 132), Offset(115, 92)],
+      // Bed 1: Left wooden bed
+      const [Offset(100, 100), Offset(194, 138), Offset(113, 171), Offset(22, 131)],
+      // Bed 2: Right wooden bed
+      const [Offset(329, 100), Offset(441, 142), Offset(376, 172), Offset(266, 129)],
+      // Bed 3: Bottom-Center wooden bed
+      const [Offset(251, 133), Offset(366, 178), Offset(310, 207), Offset(156, 176)],
+    ];
 
-    for (int r = 0; r < 3; r++) {
-      for (int c = 0; c < 4; c++) {
-        final cx = originX + (c - r) * stepX - 18.0;
-        final cy = originY + (c + r) * stepY;
-        final plot = _SoilPlot(row: r, col: c, center: Offset(cx, cy));
-        // Pre-seed 4 ripe wheat plots on the left row so the player can immediately try the Sickle!
-        if (r == 0) {
-          plot.crop = ResourceType.wheat;
-          plot.plantedAt = now.subtract(const Duration(seconds: 20));
-          plot.readyAt = now.subtract(const Duration(seconds: 1));
-        }
-        _plots.add(plot);
+    final now = DateTime.now();
+    for (int i = 0; i < defs.length; i++) {
+      final poly = defs[i];
+      final cx = (poly[0].dx + poly[1].dx + poly[2].dx + poly[3].dx) / 4.0;
+      final cy = (poly[0].dy + poly[1].dy + poly[2].dy + poly[3].dy) / 4.0;
+      final bed = _FarmBed(index: i, polygon: poly, center: Offset(cx, cy));
+      // Pre-seed 2 beds ready to harvest on start so player can immediately swipe the Sickle!
+      if (i == 0 || i == 1) {
+        bed.crop = ResourceType.wheat;
+        bed.plantedAt = now.subtract(const Duration(seconds: 20));
+        bed.readyAt = now.subtract(const Duration(seconds: 1));
       }
+      _beds.add(bed);
     }
   }
 
-  /// Syncs unlocked plot count with Farm building level (8 at Sv.1, 10 at Sv.2, 12 at Sv.3+).
-  int get _unlockedPlotCount {
-    final lv = gameState.buildingLevel(BuildingType.farm);
-    if (lv >= 3) return 12;
-    if (lv == 2) return 10;
-    return 8;
-  }
-
-  _SoilPlot? _hitPlot(Offset local) {
-    final unlocked = _unlockedPlotCount;
-    for (int i = 0; i < min(unlocked, _plots.length); i++) {
-      final p = _plots[i];
-      final dx = (local.dx - p.center.dx).abs() / (_tileHalfW * 1.05);
-      final dy = (local.dy - p.center.dy).abs() / (_tileHalfH * 1.08);
-      if (dx + dy <= 1.0) return p;
+  _FarmBed? _hitBed(Offset local) {
+    for (final bed in _beds) {
+      if (bed.contains(local)) return bed;
     }
     return null;
   }
 
   @override
   bool containsLocalPoint(Vector2 point) {
-    return _hitPlot(Offset(point.x, point.y)) != null ||
-        Rect.fromCenter(center: Offset(size.x * 0.5, 22), width: 120, height: 38)
-            .contains(Offset(point.x, point.y));
+    final local = Offset(point.x, point.y);
+    if (_hitBed(local) != null) return true;
+    // Also allow tapping the floating farm badge pill directly
+    return Rect.fromCenter(center: const Offset(245, 76), width: 140, height: 42).contains(local);
   }
 
   @override
   void onTapUp(TapUpEvent event) {
     final local = Offset(event.localPosition.x, event.localPosition.y);
-    final plot = _hitPlot(local);
-    if (plot != null) {
+    final bed = _hitBed(local);
+    if (bed != null) {
       final now = DateTime.now();
-      if (plot.isReady(now)) {
-        _harvestPlot(plot, now);
-      } else if (plot.isEmpty && activeTool == FarmToolMode.seed) {
-        _plantPlot(plot, now);
+      if (bed.isReady(now)) {
+        _harvestBed(bed, now);
+      } else if (bed.isEmpty && activeTool == FarmToolMode.seed) {
+        _plantBed(bed, now);
       }
     }
     onFarmTapped();
@@ -169,13 +187,12 @@ class InteractiveFarmComponent extends PositionComponent with TapCallbacks, Drag
   void onDragStart(DragStartEvent event) {
     super.onDragStart(event);
     final local = Offset(event.localPosition.x, event.localPosition.y);
-    final plot = _hitPlot(local);
-    if (plot != null) {
+    final bed = _hitBed(local);
+    if (bed != null) {
       final now = DateTime.now();
-      // Auto-select the intuitive tool for what the player starts dragging on!
-      if (plot.isReady(now)) {
+      if (bed.isReady(now)) {
         activeTool = FarmToolMode.sickle;
-      } else if (plot.isEmpty) {
+      } else if (bed.isEmpty) {
         activeTool = FarmToolMode.seed;
       }
     }
@@ -217,91 +234,81 @@ class InteractiveFarmComponent extends PositionComponent with TapCallbacks, Drag
   }
 
   void _applyDragToolAt(Offset local) {
-    final plot = _hitPlot(local);
-    if (plot == null) return;
+    final bed = _hitBed(local);
+    if (bed == null) return;
     final now = DateTime.now();
-    if (activeTool == FarmToolMode.sickle && plot.isReady(now)) {
-      _harvestPlot(plot, now);
-    } else if (activeTool == FarmToolMode.seed && plot.isEmpty) {
-      _plantPlot(plot, now);
+    if (activeTool == FarmToolMode.sickle && bed.isReady(now)) {
+      _harvestBed(bed, now);
+    } else if (activeTool == FarmToolMode.seed && bed.isEmpty) {
+      _plantBed(bed, now);
     }
   }
 
-  void _plantPlot(_SoilPlot plot, DateTime now) {
+  void _plantBed(_FarmBed bed, DateTime now) {
     final crop = gameState.selectedSeed;
     if (!gameState.plantSinglePlot(crop, nowOverride: now)) return;
     final def = kCropDefs.firstWhere((c) => c.resource == crop, orElse: () => kCropDefs.first);
     final lv = gameState.buildingLevel(BuildingType.farm);
     final speedFactor = max(0.55, 1.0 - (lv - 1) * 0.10);
     final dur = Duration(milliseconds: (def.growDuration.inMilliseconds * speedFactor).round());
-    plot.crop = crop;
-    plot.plantedAt = now;
-    plot.readyAt = now.add(dur);
-    plot.bounce = 1.0;
+    bed.crop = crop;
+    bed.plantedAt = now;
+    bed.readyAt = now.add(dur);
 
-    // Scatter falling seed particles into the soil
-    for (int i = 0; i < 6; i++) {
+    // Falling golden seeds into the plowed Pixar soil bed
+    for (int i = 0; i < 8; i++) {
       _particles.add(_FlyingCropParticle(
-        x: plot.center.dx + (_rng.nextDouble() - 0.5) * 26.0,
-        y: plot.center.dy - 14.0 - _rng.nextDouble() * 10.0,
-        vx: (_rng.nextDouble() - 0.5) * 18.0,
-        vy: 28.0 + _rng.nextDouble() * 24.0,
+        x: bed.center.dx + (_rng.nextDouble() - 0.5) * 64.0,
+        y: bed.center.dy - 18.0 - _rng.nextDouble() * 14.0,
+        vx: (_rng.nextDouble() - 0.5) * 20.0,
+        vy: 30.0 + _rng.nextDouble() * 26.0,
         age: 0.0,
-        lifetime: 0.42,
+        lifetime: 0.45,
         color: const Color(0xFFFFDE7A),
-        size: 2.8,
+        size: 3.0,
       ));
     }
   }
 
-  void _harvestPlot(_SoilPlot plot, DateTime now) {
-    final crop = plot.crop ?? ResourceType.wheat;
-    final worldX = position.x + plot.center.dx;
-    final worldY = position.y + plot.center.dy;
-    plot.crop = null;
-    plot.plantedAt = null;
-    plot.readyAt = null;
-    plot.bounce = 1.0;
+  void _harvestBed(_FarmBed bed, DateTime now) {
+    final crop = bed.crop ?? ResourceType.wheat;
+    final worldX = position.x + bed.center.dx;
+    final worldY = position.y + bed.center.dy;
+    bed.crop = null;
+    bed.plantedAt = null;
+    bed.readyAt = null;
 
     gameState.harvestSinglePlot(crop, worldX / 1440.0, worldY / 810.0, nowOverride: now);
     onPlotHarvested(Vector2(worldX, worldY));
 
-    // Flying harvested sheaves & golden cut particles
-    final cropColor = _cropReadyColor(crop);
-    for (int i = 0; i < 10; i++) {
-      final ang = -pi * 0.9 + _rng.nextDouble() * pi * 0.8;
-      final spd = 42.0 + _rng.nextDouble() * 68.0;
+    // Celebratory harvested crop sheaves flying upward
+    final cropColor = switch (crop) {
+      ResourceType.wheat => const Color(0xFFF5C443),
+      ResourceType.corn => const Color(0xFFFFD84D),
+      ResourceType.sunflower => const Color(0xFFFFB703),
+      ResourceType.apple => const Color(0xFFE63946),
+      _ => const Color(0xFFF5C443),
+    };
+    for (int i = 0; i < 14; i++) {
+      final ang = -pi * 0.92 + _rng.nextDouble() * pi * 0.84;
+      final spd = 46.0 + _rng.nextDouble() * 76.0;
       _particles.add(_FlyingCropParticle(
-        x: plot.center.dx + (_rng.nextDouble() - 0.5) * 22.0,
-        y: plot.center.dy - 6.0,
+        x: bed.center.dx + (_rng.nextDouble() - 0.5) * 58.0,
+        y: bed.center.dy - 8.0,
         vx: cos(ang) * spd,
-        vy: sin(ang) * spd - 30.0,
+        vy: sin(ang) * spd - 34.0,
         age: 0.0,
         lifetime: 0.65 + _rng.nextDouble() * 0.25,
-        color: i.isEven ? cropColor : const Color(0xFFFFF2B2),
-        size: 4.0 + _rng.nextDouble() * 2.5,
+        color: i.isEven ? cropColor : const Color(0xFFFFF4C2),
+        size: 4.2 + _rng.nextDouble() * 2.5,
       ));
     }
   }
-
-  Color _cropReadyColor(ResourceType crop) => switch (crop) {
-        ResourceType.wheat => const Color(0xFFF5C443),
-        ResourceType.corn => const Color(0xFFFFD84D),
-        ResourceType.sunflower => const Color(0xFFFFB703),
-        ResourceType.apple => const Color(0xFFE63946),
-        _ => const Color(0xFFF5C443),
-      };
 
   @override
   void update(double dt) {
     super.update(dt);
     _time += dt;
-
-    for (final p in _plots) {
-      if (p.bounce > 0) {
-        p.bounce = max(0.0, p.bounce - dt * 4.5);
-      }
-    }
 
     for (int i = _particles.length - 1; i >= 0; i--) {
       final pt = _particles[i];
@@ -319,14 +326,68 @@ class InteractiveFarmComponent extends PositionComponent with TapCallbacks, Drag
   @override
   void render(Canvas canvas) {
     final now = DateTime.now();
-    final unlocked = _unlockedPlotCount;
+    final underConst = gameState.constructions.any((c) => c.building == BuildingType.farm);
+    final lv = gameState.buildingLevel(BuildingType.farm);
+    final fullRect = Rect.fromLTWH(0, 0, size.x, size.y);
 
-    // 1. Render all 3D isometric soil plots back-to-front
-    for (int i = 0; i < min(unlocked, _plots.length); i++) {
-      _renderSoilPlot(canvas, _plots[i], now);
+    // 1. Per-bed Pixar-3D stage sprite clipping (100% seamless with the map artwork!)
+    if (!underConst && gameState.region == ExileRegion.kazakistan) {
+      for (final bed in _beds) {
+        if (bed.isEmpty) continue;
+        final prog = bed.progress(now);
+
+        if (prog < 0.28) {
+          // Stage 1: Freshly seeded moist soil shimmer + tiny seeds on the real Pixar soil bed
+          for (int s = 0; s < 6; s++) {
+            final sx = bed.center.dx + (s - 2.5) * 14.0;
+            final sy = bed.center.dy + (s.isEven ? -5.0 : 5.0);
+            canvas.drawCircle(
+              Offset(sx, sy),
+              2.3,
+              Paint()..color = const Color(0xDDF6D272),
+            );
+          }
+        } else {
+          final stageKey = prog < 0.62
+              ? 'patch_kaz_farm_s2_sprouts'
+              : (prog < 1.0
+                  ? 'patch_kaz_farm_s4_ripening'
+                  : (lv >= 4 ? 'patch_kaz_farm_lv5_ready' : 'patch_kaz_farm_golden'));
+          final im = assets.get(stageKey);
+          if (im != null) {
+            canvas.save();
+            canvas.clipPath(bed.buildClipPath(topLift: prog >= 0.62 ? 26.0 : 12.0));
+            paintImageRect(canvas, im, fullRect);
+            canvas.restore();
+          } else {
+            assets.load(stageKey);
+          }
+        }
+
+        // Subtle golden rim shimmer when ready to harvest with Sickle
+        if (bed.isReady(now)) {
+          final pulse = 0.45 + sin(_time * 4.0 + bed.index) * 0.35;
+          canvas.drawPath(
+            bed.buildClipPath(topLift: 2.0),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2.0
+              ..color = Color.fromRGBO(255, 230, 120, pulse),
+          );
+        }
+
+        // Subtle crop badge if non-wheat crop (corn, sunflower, apple) is planted
+        if (bed.crop != null && bed.crop != ResourceType.wheat) {
+          final tp = TextPainter(
+            text: TextSpan(text: bed.crop!.icon, style: const TextStyle(fontSize: 15)),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          tp.paint(canvas, Offset(bed.center.dx - tp.width * 0.5, bed.center.dy - 22));
+        }
+      }
     }
 
-    // 2. Render flying harvested crop sheaves / falling seeds
+    // 2. Flying harvested sheaves / falling seeds
     for (final pt in _particles) {
       final t = (pt.age / pt.lifetime).clamp(0.0, 1.0);
       final alpha = (1.0 - t * t).clamp(0.0, 1.0);
@@ -348,180 +409,13 @@ class InteractiveFarmComponent extends PositionComponent with TapCallbacks, Drag
 
     // 4. Smart Farm Status Badge
     final readyCount = readyPlotCount;
-    final lv = gameState.buildingLevel(BuildingType.farm);
-    final label = readyCount > 0
-        ? '🌾 Orakla Biç ($readyCount)'
-        : '🌾 Tarla Sv.$lv';
+    final label = readyCount > 0 ? '🌾 Orakla Biç ($readyCount)' : '🌾 Tarla Sv.$lv';
     paintWorldPill(
       canvas,
-      Offset(size.x * 0.5, 20),
+      const Offset(245, 76),
       label,
       highlight: readyCount > 0,
     );
-  }
-
-  void _renderSoilPlot(Canvas canvas, _SoilPlot plot, DateTime now) {
-    final c = plot.center;
-    final prog = plot.progress(now);
-    final hasCrop = !plot.isEmpty;
-    final ready = plot.isReady(now);
-
-    final top = Offset(c.dx, c.dy - _tileHalfH);
-    final right = Offset(c.dx + _tileHalfW, c.dy);
-    final bottom = Offset(c.dx, c.dy + _tileHalfH);
-    final left = Offset(c.dx - _tileHalfW, c.dy);
-
-    // 3D Soil Block Left Bevel (sunlit earth edge)
-    final leftSide = Path()
-      ..moveTo(left.dx, left.dy)
-      ..lineTo(bottom.dx, bottom.dy)
-      ..lineTo(bottom.dx, bottom.dy + _soilDepth)
-      ..lineTo(left.dx, left.dy + _soilDepth)
-      ..close();
-    canvas.drawPath(leftSide, Paint()..color = const Color(0xFF5C3A21));
-
-    // 3D Soil Block Right Bevel (shaded earth edge)
-    final rightSide = Path()
-      ..moveTo(bottom.dx, bottom.dy)
-      ..lineTo(right.dx, right.dy)
-      ..lineTo(right.dx, right.dy + _soilDepth)
-      ..lineTo(bottom.dx, bottom.dy + _soilDepth)
-      ..close();
-    canvas.drawPath(rightSide, Paint()..color = const Color(0xFF3E2412));
-
-    // Top Isometric Diamond Soil Surface (richer/darker when watered/planted)
-    final diamond = Path()
-      ..moveTo(top.dx, top.dy)
-      ..lineTo(right.dx, right.dy)
-      ..lineTo(bottom.dx, bottom.dy)
-      ..lineTo(left.dx, left.dy)
-      ..close();
-
-    final soilColor = !hasCrop
-        ? const Color(0xFF7B5030)
-        : (prog < 0.35 ? const Color(0xFF5D3A1F) : const Color(0xFF694324));
-    canvas.drawPath(diamond, Paint()..color = soilColor);
-
-    // Plowed soil furrows inside the diamond
-    final furrowPaint = Paint()
-      ..color = const Color(0x55331C0C)
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
-    for (int f = -1; f <= 1; f++) {
-      final ox = f * 10.0;
-      final oy = f * 5.2;
-      canvas.drawLine(
-        Offset(c.dx - 14 + ox, c.dy + 7 + oy),
-        Offset(c.dx + 14 + ox, c.dy - 7 + oy),
-        furrowPaint,
-      );
-    }
-
-    // Crisp wooden/golden rim border
-    canvas.drawPath(
-      diamond,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = ready ? 1.8 : 1.1
-        ..color = ready ? const Color(0xFFFFDE70) : const Color(0xAA4A2C16),
-    );
-
-    if (!hasCrop) return;
-
-    // 5-Stage Crop Visuals!
-    final sway = sin(_time * 2.8 + plot.row * 1.1 + plot.col * 0.7) * 2.2;
-    if (prog < 0.33) {
-      // STAGE 1: Planted seeds nestled in moist soil
-      final seedPaint = Paint()..color = const Color(0xFFF3CE6B);
-      for (int s = -2; s <= 2; s++) {
-        canvas.drawCircle(Offset(c.dx + s * 6.5, c.dy + (s.isEven ? -2.0 : 2.5)), 2.1, seedPaint);
-      }
-    } else if (prog < 0.66) {
-      // STAGE 2: Fresh green 3D sprouts swaying gently
-      final stemPaint = Paint()
-        ..color = const Color(0xFF4CAF50)
-        ..strokeWidth = 2.0
-        ..strokeCap = StrokeCap.round;
-      for (int s = -2; s <= 2; s++) {
-        final bx = c.dx + s * 7.5;
-        final by = c.dy + (s.isEven ? -3.0 : 3.0);
-        canvas.drawLine(Offset(bx, by), Offset(bx + sway * 0.5, by - 9.0), stemPaint);
-        canvas.drawOval(
-          Rect.fromCenter(center: Offset(bx - 3 + sway * 0.5, by - 8), width: 6, height: 3),
-          Paint()..color = const Color(0xFF7AD96E),
-        );
-        canvas.drawOval(
-          Rect.fromCenter(center: Offset(bx + 3 + sway * 0.5, by - 8), width: 6, height: 3),
-          Paint()..color = const Color(0xFF66C95B),
-        );
-      }
-    } else if (prog < 1.0) {
-      // STAGE 3: Ripening tall crop stalks
-      _renderCropStalks(canvas, c, plot.crop!, sway, height: 17.0, ripe: false);
-    } else {
-      // STAGE 4: Full lush 3D ripe crop + subtle golden gleam
-      _renderCropStalks(canvas, c, plot.crop!, sway, height: 24.0, ripe: true);
-    }
-  }
-
-  void _renderCropStalks(
-    Canvas canvas,
-    Offset c,
-    ResourceType crop,
-    double sway, {
-    required double height,
-    required bool ripe,
-  }) {
-    final stalkColor = ripe
-        ? (crop == ResourceType.wheat ? const Color(0xFFDDA22E) : const Color(0xFF3E8E41))
-        : const Color(0xFF55A64B);
-    final headColor = ripe ? _cropReadyColor(crop) : const Color(0xFFC5D86D);
-
-    final stalkPaint = Paint()
-      ..color = stalkColor
-      ..strokeWidth = 2.2
-      ..strokeCap = StrokeCap.round;
-
-    const offsets = [
-      Offset(-16, 1),
-      Offset(-8, -5),
-      Offset(0, 2),
-      Offset(9, -4),
-      Offset(16, 1),
-      Offset(-4, 6),
-      Offset(7, 5),
-    ];
-
-    for (final o in offsets) {
-      final bx = c.dx + o.dx;
-      final by = c.dy + o.dy;
-      final tx = bx + sway;
-      final ty = by - height;
-      canvas.drawLine(Offset(bx, by), Offset(tx, ty), stalkPaint);
-
-      if (crop == ResourceType.sunflower) {
-        canvas.drawCircle(Offset(tx, ty), ripe ? 5.2 : 3.5, Paint()..color = headColor);
-        if (ripe) {
-          canvas.drawCircle(Offset(tx, ty), 2.3, Paint()..color = const Color(0xFF4A2511));
-        }
-      } else if (crop == ResourceType.apple) {
-        canvas.drawCircle(Offset(tx, ty - 2), ripe ? 6.5 : 4.8, Paint()..color = const Color(0xFF3B8A42));
-        if (ripe) {
-          canvas.drawCircle(Offset(tx + 2, ty - 1), 2.6, Paint()..color = const Color(0xFFE63946));
-        }
-      } else if (crop == ResourceType.corn) {
-        canvas.drawOval(
-          Rect.fromCenter(center: Offset(tx, ty + 3), width: 4.5, height: ripe ? 9.5 : 6.5),
-          Paint()..color = headColor,
-        );
-      } else {
-        // Golden Wheat ear
-        canvas.drawOval(
-          Rect.fromCenter(center: Offset(tx, ty + 1), width: 4.6, height: ripe ? 10.5 : 7.0),
-          Paint()..color = headColor,
-        );
-      }
-    }
   }
 
   /// Gleaming 3D curved steel Sickle (Orak) + golden slash trail while swiping!
@@ -533,7 +427,7 @@ class InteractiveFarmComponent extends PositionComponent with TapCallbacks, Drag
           _slashTrail[i - 1],
           _slashTrail[i],
           Paint()
-            ..color = Color.fromRGBO(255, 232, 130, t * 0.78)
+            ..color = Color.fromRGBO(255, 232, 130, t * 0.82)
             ..strokeWidth = 2.0 + t * 5.0
             ..strokeCap = StrokeCap.round,
         );
@@ -544,7 +438,6 @@ class InteractiveFarmComponent extends PositionComponent with TapCallbacks, Drag
     canvas.translate(pos.dx, pos.dy);
     canvas.rotate(-0.45 + sin(_time * 18.0) * 0.22);
 
-    // Wooden handle
     canvas.drawLine(
       const Offset(0, 6),
       const Offset(0, 24),
@@ -553,10 +446,8 @@ class InteractiveFarmComponent extends PositionComponent with TapCallbacks, Drag
         ..strokeWidth = 6.0
         ..strokeCap = StrokeCap.round,
     );
-    // Brass ferrule
     canvas.drawCircle(const Offset(0, 6), 4.0, Paint()..color = const Color(0xFFE8B956));
 
-    // Curved crescent steel blade
     final blade = Path()
       ..moveTo(0, 5)
       ..quadraticBezierTo(-28, -4, -18, -26)
@@ -579,13 +470,12 @@ class InteractiveFarmComponent extends PositionComponent with TapCallbacks, Drag
     canvas.translate(pos.dx, pos.dy - 14);
     canvas.rotate(sin(_time * 14.0) * 0.14);
 
-    // Burlap seed pouch
     canvas.drawOval(
-      Rect.fromCenter(center: Offset.zero, width: 26, height: 22),
+      Rect.fromCenter(center: Offset.zero, width: 28, height: 24),
       Paint()..color = const Color(0xFFC99B5B),
     );
     canvas.drawOval(
-      Rect.fromCenter(center: Offset.zero, width: 26, height: 22),
+      Rect.fromCenter(center: Offset.zero, width: 28, height: 24),
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.6
@@ -595,7 +485,7 @@ class InteractiveFarmComponent extends PositionComponent with TapCallbacks, Drag
     final tp = TextPainter(
       text: TextSpan(
         text: gameState.selectedSeed.icon,
-        style: const TextStyle(fontSize: 14),
+        style: const TextStyle(fontSize: 15),
       ),
       textDirection: TextDirection.ltr,
     )..layout();

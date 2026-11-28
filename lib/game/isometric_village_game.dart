@@ -63,6 +63,7 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
     _harvestSparkles = HarvestSparklesComponent(gameState: gameState);
     _interactiveFarm = InteractiveFarmComponent(
       gameState: gameState,
+      assets: _assets,
       onFarmTapped: () => onZoneTapped('farm'),
       onPlotHarvested: (pos) => _harvestSparkles.triggerBurst(pos, count: 14),
     );
@@ -159,6 +160,7 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
       ),
       BakeryComponent(
         gameState: gameState,
+        assets: _assets,
         onTapped: () => onZoneTapped('bakery'),
       ),
       TruckComponent(
@@ -176,7 +178,7 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
       _harvestSparkles,
     ]);
 
-    // 3. Load immediate first-frame assets (instant startup + immediate tea-sitting animation!)
+    // 3. Load immediate first-frame assets (instant startup + Pixar-3D bakery & farm beds!)
     final g = gameState.gender == Gender.erkek ? 'm' : 'f';
     final mapKey = switch (gameState.region) {
       ExileRegion.kazakistan => 'map_kazakistan',
@@ -187,6 +189,11 @@ class IsometricVillageGame extends FlameGame with ScaleDetector, ScrollDetector 
       _assets.load(mapKey),
       _assets.load('r3d_${g}_${gameState.styleIndex}'),
       _assets.load('tea_${g}_0'),
+      _assets.load('bakery_3d'),
+      _assets.load('patch_kaz_farm_empty'),
+      _assets.load('patch_kaz_farm_s2_sprouts'),
+      _assets.load('patch_kaz_farm_s4_ripening'),
+      _assets.load('patch_kaz_farm_golden'),
       _assets.load('fire10_0'),
       _assets.load('truck10_${gameState.completedTruckStages.clamp(0, 9)}'),
       _assets.load('patch_kaz_fishing_dock'),
